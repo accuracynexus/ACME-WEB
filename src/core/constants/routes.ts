@@ -61,6 +61,7 @@ export const AppRoutes = {
       merchantSettlementDetail: '/portal/admin/settlements/merchant/:settlementId',
       driverSettlementDetail: '/portal/admin/settlements/driver/:settlementId',
       system: '/portal/admin/system',
+      appPromos: '/portal/admin/app-promos',
       categories: '/portal/admin/catalog/categories',
       modifiers: '/portal/admin/catalog/modifiers',
       products: '/portal/admin/catalog/products',

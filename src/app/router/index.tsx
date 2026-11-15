@@ -43,6 +43,7 @@ import { SettlementsAdminPage } from '../../modules/portal/admin/settlements/Set
 import { MerchantSettlementDetailPage } from '../../modules/portal/admin/settlements/MerchantSettlementDetailPage';
 import { DriverSettlementDetailPage } from '../../modules/portal/admin/settlements/DriverSettlementDetailPage';
 import { SystemAdminPage } from '../../modules/portal/admin/system/SystemAdminPage';
+import { AppPromosAdminPage } from '../../modules/portal/admin/promos/AppPromosAdminPage';
 import { PlatformBusinessesPage } from '../../modules/portal/admin/platform/businesses/PlatformBusinessesPage';
 import { PlatformBusinessDetailPage } from '../../modules/portal/admin/platform/businesses/PlatformBusinessDetailPage';
 import { SecurityAdminPage } from '../../modules/portal/admin/platform/security/SecurityAdminPage';
@@ -137,6 +138,7 @@ export function AppRouter() {
           <Route path="admin/settlements/merchant/:settlementId" element={<MerchantSettlementDetailPage />} />
           <Route path="admin/settlements/driver/:settlementId" element={<DriverSettlementDetailPage />} />
           <Route path="admin/system" element={<SystemAdminPage />} />
+          <Route path="admin/app-promos" element={<AppPromosAdminPage />} />
           <Route path="admin/orders" element={<OrdersAdminPage />} />
           <Route path="admin/orders/:orderId" element={<OrderDetailAdminPage />} />
 

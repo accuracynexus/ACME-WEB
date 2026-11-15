@@ -16,6 +16,7 @@ export type AdminModuleId =
   | 'payments'
   | 'yape'
   | 'promotions'
+  | 'app_promos'
   | 'settlements'
   | 'messages'
   | 'security'

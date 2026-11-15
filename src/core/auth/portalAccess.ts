@@ -277,6 +277,9 @@ export function canAccessAdminModule(moduleId: AdminModuleId, permissions: Porta
       return permissions.canAccessPlatform;
     case 'system':
       return permissions.canManageSystem;
+    // Las tarjetas del inicio de la app: solo el admin del sistema.
+    case 'app_promos':
+      return permissions.canManageSystem;
     default:
       return false;
   }

@@ -229,6 +229,17 @@ export const adminModules: AdminModuleSpec[] = [
     scopeVisibility: ['platform'],
   },
   {
+    id: 'app_promos',
+    label: 'Promociones de la app',
+    description: 'Las tarjetas del inicio de la app cliente, por temporada, con vista previa.',
+    route: AppRoutes.portal.admin.appPromos,
+    group: 'sistema',
+    icon: 'tag',
+    entityRootIds: [],
+    enabled: true,
+    scopeVisibility: ['platform'],
+  },
+  {
     id: 'system',
     label: 'Sistema',
     description: 'Roles, permisos, auditoria, metricas y configuracion.',
