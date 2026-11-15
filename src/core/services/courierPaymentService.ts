@@ -127,7 +127,7 @@ export interface CourierQuoteResponse {
   discount: number;
   service_fee: number;
   service_fee_rate: number;
-  /** Monto sobre el que se cobra la tarifa: el envio. */
+  /** Monto sobre el que se cobra la tarifa. Depende de la configuracion de cobros del admin (hoy: los productos, 12% hasta S/ 100 y 8% si pasa). */
   service_fee_base?: number;
   delivery_fee: number;
   tip_amount: number;
