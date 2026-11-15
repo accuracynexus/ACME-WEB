@@ -42,7 +42,6 @@ export function IzipayDemoPage() {
         <h1 className="pay__title">ACME Pedidos · Pago con Izipay</h1>
         {demo && <p className="pay__amount">S/ {(demo.monto_centimos / 100).toFixed(2)}</p>}
         <p className="pay__name">Pago de demostración de la pasarela</p>
-        {demo?.mode === 'TEST' && <p className="pay__test">Modo de prueba: no se cobra dinero real.</p>}
         {error && <p className="pay__error">{error}</p>}
         {confirming && <p className="pay__hint">Confirmando tu pago…</p>}
         {result ? (

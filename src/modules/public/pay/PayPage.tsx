@@ -70,7 +70,6 @@ function IzipayPay() {
   const monto = Number(params.get('monto') ?? 0);
   const nombre = params.get('nombre') ?? 'Cliente';
   const pedido = params.get('pedido');
-  const modo = params.get('modo');
   const [estado, setEstado] = useState<'form' | 'confirmando'>('form');
   const [error, setError] = useState<string | null>(
     formToken && publicKey && pedidoId ? null : 'Faltan datos del pago. Vuelve a intentarlo desde la app.'
@@ -102,7 +101,6 @@ function IzipayPay() {
         <h1 className="pay__title">{pedido ? `Pedido #${pedido}` : 'Pagar pedido'}</h1>
         <p className="pay__amount">S/ {(monto / 100).toFixed(2)}</p>
         <p className="pay__name">{nombre}</p>
-        {modo === 'TEST' && <p className="pay__test">Modo de prueba: no se cobra dinero real.</p>}
 
         {error ? (
           <>
@@ -129,7 +127,6 @@ function IzipaySdkPay() {
   const monto = Number(params.get('monto') ?? 0);
   const nombre = params.get('nombre') ?? 'Cliente';
   const pedido = params.get('pedido');
-  const modo = params.get('modo');
   const [estado, setEstado] = useState<'form' | 'confirmando'>('form');
   const error = checkout && pedidoId ? null : 'Faltan datos del pago. Vuelve a intentarlo desde la app.';
 
@@ -162,7 +159,6 @@ function IzipaySdkPay() {
         <h1 className="pay__title">{pedido ? `Pedido #${pedido}` : 'Pagar pedido'}</h1>
         <p className="pay__amount">S/ {(monto / 100).toFixed(2)}</p>
         <p className="pay__name">{nombre}</p>
-        {modo === 'TEST' && <p className="pay__test">Modo de prueba: no se cobra dinero real.</p>}
 
         {error || !checkout ? (
           <>

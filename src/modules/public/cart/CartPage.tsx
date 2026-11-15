@@ -2871,9 +2871,6 @@ export function CartPage() {
                 ×
               </button>
             </div>
-            {izipayCheckout.mode === 'TEST' && (
-              <p className="izipay-modal__test">Modo de prueba: no se cobra dinero real.</p>
-            )}
             {izipayCheckout.sdk ? (
               <IzipaySdkForm
                 checkout={izipayCheckout.sdk}
