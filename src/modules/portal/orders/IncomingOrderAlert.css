@@ -144,6 +144,20 @@
 .is-pagado .pedido-aviso__cobro-txt { color: var(--acme-green, #10b981); }
 .is-porcobrar .pedido-aviso__cobro-txt { color: var(--acme-yellow, #f59e0b); }
 
+/* Por qué pasarela entró el pago, para buscarlo en el panel correcto. */
+.pedido-aviso__pasarela {
+  margin: -6px 0 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--acme-text-muted, #555);
+}
+
+.pedido-aviso__ref {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  user-select: all;
+}
+
 /* ── Avisos y sonido ── */
 .pedido-aviso__recordatorio {
   margin: 0 0 14px;

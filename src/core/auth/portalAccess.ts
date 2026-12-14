@@ -265,6 +265,9 @@ export function canAccessAdminModule(moduleId: AdminModuleId, permissions: Porta
     // Nombres y montos de quien yapeo: solo plataforma.
     case 'yape':
       return permissions.canAccessPlatform;
+    // Boletas de ACME ante SUNAT: datos de clientes y de la empresa, solo plataforma.
+    case 'boletas':
+      return permissions.canAccessPlatform;
     case 'promotions':
       return permissions.canManagePromotions;
     case 'settlements':

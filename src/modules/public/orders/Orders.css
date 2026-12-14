@@ -477,3 +477,57 @@
 .yape-reclamo__nota {
   color: #64748b;
 }
+
+/* Propina despues de la entrega (cobro aparte) */
+.orders-tip {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.orders-tip__nota {
+  margin: 0;
+  color: #64748b;
+}
+
+.orders-tip__opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.orders-tip__opcion {
+  padding: 8px 14px;
+  border: 1px solid var(--acme-border, #e2e8f0);
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.orders-tip__opcion--on {
+  border-color: #ff6200;
+  background: #fff4ec;
+  color: #c2410c;
+  font-weight: 700;
+}
+
+.orders-tip__otro {
+  width: 100%;
+  max-width: 240px;
+  padding: 10px 12px;
+  border: 1px solid var(--acme-border, #e2e8f0);
+  border-radius: 10px;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.orders-tip__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.orders-tip__desglose {
+  margin: 0;
+}

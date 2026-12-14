@@ -11,7 +11,7 @@ import { SectionSkeleton } from '../../../../components/shared/Skeleton';
 import { TextField } from '../../../../components/ui/TextField';
 import { getPortalActorLabel, getScopeLabel } from '../../../../core/auth/portalAccess';
 import { AppRoutes } from '../../../../core/constants/routes';
-import { adminSystemService, SystemOverview, SystemSettingForm, SystemSettingRecord } from '../../../../core/services/adminSystemService';
+import { adminSystemService, leerPagosPausados, SystemOverview, SystemSettingForm, SystemSettingRecord } from '../../../../core/services/adminSystemService';
 import { PortalContext } from '../../../auth/session/PortalContext';
 import { IconPlus } from '../../../../components/admin/AdminIcons';
 
@@ -103,6 +103,23 @@ export function SystemAdminPage() {
     await loadData();
   };
 
+  const pagos = leerPagosPausados(overview?.settings ?? []);
+
+  const handleTogglePagos = async () => {
+    if (!sessionUserId) return;
+    setMutating(true);
+    setError(null);
+    setSuccessMessage(null);
+    const result = await adminSystemService.setPagosPausados(sessionUserId, !pagos.pausado);
+    setMutating(false);
+    if (result.error) {
+      setError(result.error.message);
+      return;
+    }
+    setSuccessMessage(pagos.pausado ? 'Pagos reactivados: los clientes ya pueden pagar.' : 'Pagos pausados: nadie puede pagar hasta que los reactives.');
+    await loadData();
+  };
+
   if (!portal.permissions.canManageSystem || portal.currentScopeType !== 'platform') {
     return (
       <AdminPageFrame
@@ -184,6 +201,30 @@ export function SystemAdminPage() {
               </div>
             ))}
           </div>
+
+          <SectionCard
+            title="Botón Pagar (web y app)"
+            description="Pausa o reactiva las compras. Con los pagos pausados el cliente ve “Pagos pausados temporalmente” y no puede crear pedidos. El cambio se aplica en menos de un minuto."
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+              <div>
+                <strong style={{ color: pagos.pausado ? 'var(--acme-red)' : 'var(--acme-green)', fontSize: '15px' }}>
+                  {pagos.pausado ? 'Pagos PAUSADOS' : 'Pagos ACTIVOS'}
+                </strong>
+                <div style={{ color: 'var(--acme-text-faint)', fontSize: '12px' }}>
+                  {pagos.pausado ? 'Nadie puede pagar ni hacer pedidos ahora.' : 'Los clientes pueden pagar normalmente.'}
+                </div>
+              </div>
+              <button
+                type="button"
+                className={`btn ${pagos.pausado ? 'btn--primary' : 'btn--ghost'}`}
+                onClick={handleTogglePagos}
+                disabled={mutating}
+              >
+                {pagos.pausado ? 'Reactivar pagos' : 'Pausar pagos'}
+              </button>
+            </div>
+          </SectionCard>
 
           <SectionCard title="Configuracion del sistema" description="Variables que afectan el comportamiento de toda la plataforma.">
             <AdminDataTable

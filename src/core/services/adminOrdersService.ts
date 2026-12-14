@@ -1,4 +1,5 @@
 import { supabase } from '../../integrations/supabase/client';
+import { gatewayKeyFromBreakdown, paymentGatewayLabel, paymentReference } from '../payments/paymentGateway';
 import { getMerchantNextStep, MerchantStepKind, normalizeAdminOrderStatus } from '../admin/utils/orderWorkflow';
 import { fetchAcmeDrinksByOrder, merchantProductsAmount } from './acmeDrinksService';
 
@@ -143,6 +144,10 @@ export interface OrderAdminPayment {
   status: string;
   provider: string;
   external_reference: string;
+  /** Pasarela en palabras simples: "Yape por Culqi", "Izipay"... */
+  gateway_label: string;
+  /** Código de referencia del pago en esa pasarela (Culqi: reference_code). */
+  gateway_reference: string;
   requested_at: string;
   authorized_at: string;
   captured_at: string;
@@ -831,6 +836,17 @@ export const adminOrdersService = {
       status: stringOrEmpty(row.status),
       provider: stringOrEmpty(row.provider),
       external_reference: stringOrEmpty(row.external_reference),
+      gateway_label:
+        paymentGatewayLabel({
+          provider: stringOrEmpty(row.provider),
+          gatewayKey: gatewayKeyFromBreakdown(orderRow.pricing_breakdown),
+          orderProvider: stringOrEmpty(orderRow.payment_processing_provider),
+        }) || '',
+      gateway_reference:
+        paymentReference({
+          externalReference: stringOrEmpty(row.external_reference),
+          transactions: ((transactionsResult.data ?? []) as any[]).filter((tx) => String(tx.payment_id) === String(row.id)),
+        }) || '',
       requested_at: stringOrEmpty(row.requested_at),
       authorized_at: stringOrEmpty(row.authorized_at),
       captured_at: stringOrEmpty(row.captured_at),

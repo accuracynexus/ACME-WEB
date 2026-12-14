@@ -1026,7 +1026,12 @@ export function OrderDetailAdminPage() {
                   render: (payment) => (
                     <div style={{ display: 'grid', gap: '6px' }}>
                       <strong>{payment.payment_method_label}</strong>
-                      <span style={{ color: 'var(--acme-text-muted)' }}>{payment.provider || 'Sin provider'}</span>
+                      <span style={{ color: 'var(--acme-text-muted)' }}>{payment.gateway_label || payment.provider || 'Sin pasarela'}</span>
+                      {payment.gateway_reference && (
+                        <span style={{ color: 'var(--acme-text-muted)', fontSize: '12px' }}>
+                          Ref. <code style={{ userSelect: 'all' }}>{payment.gateway_reference}</code>
+                        </span>
+                      )}
                     </div>
                   ),
                 },

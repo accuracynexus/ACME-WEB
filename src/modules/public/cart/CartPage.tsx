@@ -20,6 +20,7 @@ import { IzipaySdkForm } from '../pay/IzipaySdkForm';
 import { isIzipaySdkUnknown, type IzipaySdkCheckout, type IzipaySdkResponse } from '../../../core/payments/izipaySdk';
 import { MAX_CART_BRANCHES, usePublicStore } from '../store/PublicStoreContext';
 import { YapePropioPanel } from './YapePropioPanel';
+import { loadCulqiScript } from '../../../core/payments/culqiCheckout';
 import { DemandaAviso } from './DemandaAviso';
 import type { YapePropioSesion } from '../../../core/payments/yapePropio';
 
@@ -53,7 +54,6 @@ declare global {
   }
 }
 
-const CULQI_SCRIPT_ID = 'culqi-checkout-v4';
 const LEAFLET_SCRIPT_ID = 'leaflet-map';
 const LEAFLET_CSS_ID = 'leaflet-map-css';
 // Se piden TODOS los metodos de pago: asi el cliente ve todo lo que la cuenta
@@ -294,7 +294,6 @@ const HUANCAVELICA_COVERAGE_POLYGON: GeoPoint[] = HUANCAVELICA_COVERAGE_POINTS.m
   lat: point.lat,
   lng: point.lng,
 }));
-let culqiScriptPromise: Promise<void> | null = null;
 let leafletScriptPromise: Promise<void> | null = null;
 
 function formatMoney(value: number, currency = 'PEN') {
@@ -303,33 +302,6 @@ function formatMoney(value: number, currency = 'PEN') {
     currency,
     minimumFractionDigits: 2,
   }).format(value);
-}
-
-function loadCulqiScript() {
-  if (window.Culqi) return Promise.resolve();
-  if (culqiScriptPromise) return culqiScriptPromise;
-
-  culqiScriptPromise = new Promise<void>((resolve, reject) => {
-    const existingScript = document.getElementById(CULQI_SCRIPT_ID) as HTMLScriptElement | null;
-    if (existingScript) {
-      existingScript.addEventListener('load', () => resolve(), { once: true });
-      existingScript.addEventListener('error', () => reject(new Error('No se pudo cargar Culqi Checkout.')), { once: true });
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.id = CULQI_SCRIPT_ID;
-    script.src = 'https://checkout.culqi.com/js/v4';
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      culqiScriptPromise = null;
-      reject(new Error('No se pudo cargar Culqi Checkout.'));
-    };
-    document.body.appendChild(script);
-  });
-
-  return culqiScriptPromise;
 }
 
 function loadLeafletScript() {
@@ -1104,6 +1076,20 @@ export function CartPage() {
 
   // Pago
   const [submitting, setSubmitting] = useState(false);
+  // Interruptor del admin: con los pagos pausados no se puede pagar ni crear pedidos.
+  const [pagosPausados, setPagosPausados] = useState<string | null>(null);
+  useEffect(() => {
+    let activo = true;
+    const revisar = () => {
+      courierPaymentService
+        .getCheckoutStatus()
+        .then((estado) => { if (activo) setPagosPausados(estado.pausado ? estado.mensaje : null); })
+        .catch(() => { /* si no responde, el servidor igual bloquea al crear el pedido */ });
+    };
+    revisar();
+    const timer = window.setInterval(revisar, 60_000);
+    return () => { activo = false; window.clearInterval(timer); };
+  }, []);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
@@ -2010,6 +1996,10 @@ export function CartPage() {
   // ─── Flujo principal de checkout ────────────────────────────────────────────
   const handleCheckout = async (method: PaymentChoice = 'card') => {
     if (!publicStore.sessionUser || !quote) return;
+    if (pagosPausados) {
+      setCheckoutError(pagosPausados);
+      return;
+    }
 
     // Si ya hay un pedido pendiente, reintentar el pago
     if (pendingOrderId) {
@@ -2803,14 +2793,23 @@ export function CartPage() {
                       </div>
                     )}
 
+                    {pagosPausados && (
+                      <div className="cart-paused" role="status">
+                        <strong>Pagos pausados temporalmente</strong>
+                        <span>{pagosPausados}</span>
+                      </div>
+                    )}
+
                     <button
                       id="btn-checkout"
                       type="button"
                       className={`cart-pay-btn${payMethod !== 'card' ? ' cart-pay-btn--yape' : ''}`}
-                      disabled={!canCheckout || submitting}
+                      disabled={!canCheckout || submitting || Boolean(pagosPausados)}
                       onClick={() => handleCheckout(payMethod)}
                     >
-                      {submitting
+                      {pagosPausados
+                        ? <>Pagos pausados temporalmente</>
+                        : submitting
                         ? <><SpinnerIcon />Procesando...</>
                         : payMethod === 'yape_directo'
                           ? <><ZapIcon />Pagar con Yape directo</>

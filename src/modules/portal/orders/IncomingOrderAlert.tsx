@@ -141,6 +141,7 @@ export function IncomingOrderAlert() {
         <span className="pedido-barra__texto">
           <strong>{orders.length === 1 ? '1 pedido sin atender' : `${orders.length} pedidos sin atender`}</strong>
           {' · '}#{pedido.order_code} {esperaLegible(pedido.created_at)}
+          {pedido.gateway_label && ` · ${pedido.gateway_label}`}
         </span>
         <button type="button" className="pedido-barra__btn" onClick={() => setReducido(false)}>
           Ver aviso
@@ -185,6 +186,19 @@ export function IncomingOrderAlert() {
             {pagado ? 'Ya está pagado' : 'Pago pendiente'}
           </span>
         </div>
+
+        {pedido.gateway_label && (
+          <p className="pedido-aviso__pasarela">
+            {pagado ? 'Pagó con ' : 'Paga con '}
+            <strong>{pedido.gateway_label}</strong>
+            {pedido.payment_reference && (
+              <>
+                {' · Ref. '}
+                <span className="pedido-aviso__ref">{pedido.payment_reference}</span>
+              </>
+            )}
+          </p>
+        )}
 
         <p className="pedido-aviso__recordatorio">
           Abre la ficha del pedido: ahí están las instrucciones del cliente y cómo empacarlo.

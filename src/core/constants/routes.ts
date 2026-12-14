@@ -41,6 +41,7 @@ export const AppRoutes = {
       payments: '/portal/admin/payments',
       yape: '/portal/admin/yape',
       pricing: '/portal/admin/pricing',
+      boletas: '/portal/admin/boletas',
       turn: '/portal/admin/turn',
       commerce: '/portal/admin/commerce',
       branches: '/portal/admin/branches',

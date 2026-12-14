@@ -51,6 +51,7 @@ import { PlatformUsersPage } from '../../modules/portal/admin/platform/users/Pla
 import { PaymentsAdminPage } from '../../modules/portal/admin/payments/PaymentsAdminPage';
 import { YapeReconciliationPage } from '../../modules/portal/admin/yape/YapeReconciliationPage';
 import { PricingAdminPage } from '../../modules/portal/admin/pricing/PricingAdminPage';
+import { BoletasAdminPage } from '../../modules/portal/admin/boletas/BoletasAdminPage';
 import { BranchTurnPage } from '../../modules/portal/admin/branch/BranchTurnPage';
 import { BranchLocalStatusPage } from '../../modules/portal/admin/branch/BranchLocalStatusPage';
 import { BranchOperationalMenuPage } from '../../modules/portal/admin/branch/BranchOperationalMenuPage';
@@ -114,6 +115,7 @@ export function AppRouter() {
           <Route path="admin/payments" element={<PaymentsAdminPage />} />
           <Route path="admin/yape" element={<YapeReconciliationPage />} />
           <Route path="admin/pricing" element={<PricingAdminPage />} />
+          <Route path="admin/boletas" element={<BoletasAdminPage />} />
           <Route path="admin/turn" element={<BranchTurnPage />} />
           <Route path="admin/commerce" element={<CommercePage />} />
           <Route path="admin/branches" element={<BranchesPage />} />

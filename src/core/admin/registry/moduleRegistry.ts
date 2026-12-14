@@ -182,6 +182,17 @@ export const adminModules: AdminModuleSpec[] = [
     scopeVisibility: ['platform'],
   },
   {
+    id: 'boletas',
+    label: 'Boletas',
+    description: 'Boletas electronicas de ACME ante SUNAT: lista, reenvio por correo, reintentos y configuracion.',
+    route: AppRoutes.portal.admin.boletas,
+    group: 'finanzas',
+    icon: 'book-open',
+    entityRootIds: [],
+    enabled: true,
+    scopeVisibility: ['platform'],
+  },
+  {
     id: 'promotions',
     label: 'Promociones',
     description: 'Campanas, segmentacion, cupones y redenciones.',

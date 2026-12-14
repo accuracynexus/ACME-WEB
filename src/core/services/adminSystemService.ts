@@ -120,7 +120,58 @@ async function logSystemSideEffects(params: {
   await Promise.allSettled(operations);
 }
 
+export const PAGOS_PAUSADOS_KEY = 'pagos_pausados';
+
+/** Sin la fila, el servidor deja los pagos pausados (pedido "hasta nuevo aviso"). */
+export function leerPagosPausados(settings: SystemSettingRecord[]) {
+  const row = settings.find((item) => item.key === PAGOS_PAUSADOS_KEY);
+  const value = (row?.value_json ?? null) as { pausado?: unknown; mensaje?: unknown } | null;
+  return {
+    pausado: row ? Boolean(value?.pausado) : true,
+    mensaje: String(value?.mensaje || ''),
+  };
+}
+
 export const adminSystemService = {
+  setPagosPausados: async (actorUserId: string, pausado: boolean) => {
+    const now = new Date().toISOString();
+    const valueJson = {
+      pausado,
+      mensaje: 'Pagos pausados temporalmente. Vuelve a intentarlo más tarde.',
+    };
+    const existing = await supabase.from('system_settings').select('*').eq('key', PAGOS_PAUSADOS_KEY).maybeSingle();
+    if (existing.error) return existing;
+
+    const result = existing.data
+      ? await supabase
+          .from('system_settings')
+          .update({ value_json: valueJson, updated_at: now })
+          .eq('id', (existing.data as SystemSettingRecord).id)
+          .select('*')
+          .single()
+      : await supabase
+          .from('system_settings')
+          .insert({
+            key: PAGOS_PAUSADOS_KEY,
+            description: 'Pausa el botón Pagar de la web y la app (true = nadie puede pagar).',
+            value_json: valueJson,
+            created_at: now,
+            updated_at: now,
+          })
+          .select('*')
+          .single();
+    if (result.error) return result;
+
+    await logSystemSideEffects({
+      actorUserId,
+      entityId: stringOrEmpty((result.data as any)?.id),
+      action: pausado ? 'pagos_pausados' : 'pagos_reactivados',
+      oldValues: existing.data ?? undefined,
+      newValues: result.data,
+    });
+    return result;
+  },
+
   createEmptySettingForm: (): SystemSettingForm => ({
     key: '',
     description: '',

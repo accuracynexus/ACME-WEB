@@ -1000,3 +1000,21 @@
   font-size: 13px;
   color: #b91c1c;
 }
+
+/* Aviso cuando el admin pauso los pagos */
+.cart-paused {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 0.9rem;
+}
+
+.cart-paused strong {
+  font-size: 0.95rem;
+}

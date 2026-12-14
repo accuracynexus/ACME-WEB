@@ -1,0 +1,62 @@
+/* Seccion Boletas del admin. La tabla usa las clases yape-* de index.css. */
+.boletas-filtros { display: flex; gap: 8px; flex-wrap: wrap; }
+.boletas-filtro {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 12px; border-radius: 999px;
+  border: 1px solid var(--acme-border); background: var(--acme-surface);
+  color: var(--acme-text-muted); font-weight: 600; font-size: 13px; cursor: pointer;
+}
+.boletas-filtro span {
+  padding: 1px 7px; border-radius: 999px; background: var(--acme-surface-muted);
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.boletas-filtro--activo { border-color: rgba(77, 20, 140, 0.28); background: var(--acme-purple-light); color: var(--acme-purple); }
+.boletas-fila--activa { background: var(--acme-purple-light); }
+
+.boletas-aviso {
+  display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 12px 14px; border-radius: var(--acme-radius-md);
+  border: 1px solid rgba(255, 98, 0, 0.26); background: var(--acme-orange-light);
+  color: var(--acme-text); font-size: 13.5px;
+}
+
+.boletas-detalle { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.boletas-detalle__col { display: grid; gap: 12px; align-content: start; }
+.boletas-dato { display: grid; gap: 4px; }
+.boletas-dato > span { font-size: 12px; color: var(--acme-text-muted); font-weight: 600; }
+.boletas-dato > strong { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.boletas-lineas {
+  display: grid; gap: 6px; padding: 14px; border-radius: var(--acme-radius-md);
+  border: 1px solid var(--acme-border); background: var(--acme-surface-muted);
+}
+.boletas-linea { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.boletas-linea--sub { color: var(--acme-text-muted); font-size: 12.5px; }
+.boletas-linea--sub:first-of-type { border-top: 1px dashed var(--acme-border); padding-top: 6px; }
+.boletas-linea--total { font-weight: 800; font-size: 15px; border-top: 1px solid var(--acme-border); padding-top: 6px; }
+.boletas-reenvio { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.boletas-reenvio > label { flex: 1; min-width: 240px; }
+
+.boletas-reqs { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.boletas-req {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px;
+  border-radius: var(--acme-radius-md); border: 1px solid var(--acme-border);
+}
+.boletas-req div { display: grid; gap: 2px; }
+.boletas-req strong { font-size: 13.5px; }
+.boletas-req div span { font-size: 12.5px; color: var(--acme-text-muted); overflow-wrap: anywhere; }
+.boletas-req__marca {
+  flex-shrink: 0; width: 22px; height: 22px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px;
+}
+.boletas-req--ok .boletas-req__marca { background: var(--acme-green-light); color: var(--acme-green); }
+.boletas-req--falta { border-color: rgba(255, 98, 0, 0.26); }
+.boletas-req--falta .boletas-req__marca { background: var(--acme-orange-light); color: var(--acme-orange); }
+
+.boletas-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: start; }
+.boletas-grilla--ancha { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.boletas-guardar {
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  padding: 12px 14px; border-radius: var(--acme-radius-md);
+  border: 1px solid var(--acme-border); background: var(--acme-surface);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+}

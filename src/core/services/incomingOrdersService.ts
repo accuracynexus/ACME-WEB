@@ -1,5 +1,7 @@
 import { supabase } from '../../integrations/supabase/client';
 import { AcmeDrinkSummary, fetchAcmeDrinksByOrder, firstName, merchantProductsAmount } from './acmeDrinksService';
+import { gatewayKeyFromBreakdown, paymentGatewayLabel } from '../payments/paymentGateway';
+import { fetchPaymentInfo, type PaymentInfo } from './orderPaymentGatewayService';
 
 /**
  * Pedidos que entraron y todavía no atendió nadie.
@@ -23,6 +25,10 @@ export interface IncomingOrder {
   recipient_name: string | null;
   items_count: number;
   items_preview: string;
+  /** Por dónde pagó: "Yape por Culqi", "Izipay", "Yape directo (al número de ACME)"... */
+  gateway_label: string | null;
+  /** Código para buscar el pago en el panel de esa pasarela. */
+  payment_reference: string | null;
 }
 
 interface OrderRow {
@@ -31,11 +37,13 @@ interface OrderRow {
   subtotal: number | string | null;
   payment_status: string | null;
   created_at: string;
+  payment_processing_provider?: string | null;
+  gateway?: { key?: string | null } | null;
   delivery: { recipient_name: string | null } | null;
   items: { id: string; product_name_snapshot: string | null; quantity: number | null }[] | null;
 }
 
-function mapOrder(row: OrderRow, drinks?: AcmeDrinkSummary): IncomingOrder {
+function mapOrder(row: OrderRow, drinks?: AcmeDrinkSummary, payment?: PaymentInfo): IncomingOrder {
   // Las bebidas ACME no son del local: no las prepara ni se las pagan.
   const items = (row.items ?? []).filter((item) => !drinks?.itemIds.has(String(item.id)));
   return {
@@ -50,6 +58,12 @@ function mapOrder(row: OrderRow, drinks?: AcmeDrinkSummary): IncomingOrder {
     items_preview: items
       .map((i) => `${i.quantity ?? 1}× ${i.product_name_snapshot ?? 'Producto'}`)
       .join(', '),
+    gateway_label: paymentGatewayLabel({
+      provider: payment?.provider,
+      gatewayKey: gatewayKeyFromBreakdown({ gateway: row.gateway }),
+      orderProvider: row.payment_processing_provider,
+    }),
+    payment_reference: payment?.reference ?? null,
   };
 }
 
@@ -65,7 +79,8 @@ export const incomingOrdersService = {
     let query = supabase
       .from('orders')
       .select(
-        `id, order_code, subtotal, payment_status, created_at,
+        `id, order_code, subtotal, payment_status, created_at, payment_processing_provider,
+         gateway:pricing_breakdown->gateway,
          delivery:order_delivery_details ( recipient_name ),
          items:order_items ( id, product_name_snapshot, quantity )`
       )
@@ -77,8 +92,12 @@ export const incomingOrdersService = {
     const { data, error } = await query;
     if (error) return { data: [] as IncomingOrder[], error };
     const rows = data as unknown as OrderRow[];
-    const drinksByOrder = await fetchAcmeDrinksByOrder(rows.map((row) => row.id));
-    return { data: rows.map((row) => mapOrder(row, drinksByOrder.get(row.id))), error: null };
+    const ids = rows.map((row) => row.id);
+    const [drinksByOrder, paymentsByOrder] = await Promise.all([fetchAcmeDrinksByOrder(ids), fetchPaymentInfo(ids)]);
+    return {
+      data: rows.map((row) => mapOrder(row, drinksByOrder.get(row.id), paymentsByOrder.get(row.id))),
+      error: null,
+    };
   },
 
   /** El local acepta el pedido y empieza a prepararlo. */

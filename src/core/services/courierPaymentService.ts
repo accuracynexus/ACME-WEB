@@ -280,6 +280,45 @@ export interface YapeReclamoResultado extends YapeReclamoEstado {
   mensaje: string;
 }
 
+// ─── Propinas despues de la entrega ─────────────────────────────────────────
+// Cobro aparte del pedido: no cambia su total ni su boleta. El cliente paga la
+// propina mas la comision del medio de pago y al repartidor le llega completa.
+
+export type TipPaymentMethod = 'card' | 'yape' | 'yape_directo';
+
+export interface CourierTipOrderResponse {
+  tip_id: string;
+  courier_order_id: string;
+  /** Orden Culqi (ord_...) o sesion de Yape directo. */
+  order_id: string;
+  provider: 'culqi' | 'yape_propio';
+  propina: number;
+  comision: number;
+  monto_centimos: number;
+  mensaje: string;
+  yape_propio?: YapePropioSesion | null;
+}
+
+export interface CourierTipChargeResponse {
+  exito: boolean;
+  tip_id: string;
+  courier_order_id: string;
+  status: string;
+  transaccion_id?: string | null;
+  mensaje: string;
+}
+
+export interface CourierTipSyncResponse {
+  courier_order_id: string;
+  tip_id: string | null;
+  status: 'pendiente' | 'pagada' | 'fallida' | 'anulada' | null;
+  propina: number | null;
+  tip_amount: number;
+}
+
+/** El backend aun no tiene las rutas de propina (404): no se ofrece. */
+export class TipNotAvailableError extends Error {}
+
 // ─── Servicio ────────────────────────────────────────────────────────────────
 
 export const courierPaymentService = {
@@ -335,6 +374,17 @@ export const courierPaymentService = {
    * FASE 2 — Crea el pedido de forma atómica en el backend a partir de un quote_id.
    * El frontend nunca envía precios; el backend usa los datos de la cotización.
    */
+  /** Si el admin pauso el boton Pagar (system_settings.pagos_pausados). */
+  async getCheckoutStatus(): Promise<{ pausado: boolean; mensaje: string }> {
+    const response = await fetch(endpoint('/api/courier/checkout-status'));
+    if (!response.ok) throw new Error(`checkout-status ${response.status}`);
+    const data = (await response.json()) as { pausado?: unknown; mensaje?: unknown };
+    return {
+      pausado: Boolean(data.pausado),
+      mensaje: String(data.mensaje || 'Pagos pausados temporalmente.'),
+    };
+  },
+
   createOrder(payload: CourierCreateOrderRequest) {
     return requestJson<CourierCreateOrderResponse>('/api/courier/orders', {
       method: 'POST',
@@ -424,6 +474,43 @@ export const courierPaymentService = {
         ...('codigo' in prueba ? { codigo: prueba.codigo } : { nombre_titular: prueba.nombreTitular }),
       },
     });
+  },
+
+  /** Abre (o reusa) el cobro de la propina de un pedido entregado. */
+  openTip(payload: {
+    order_id: string;
+    monto: number;
+    payment_method: TipPaymentMethod;
+    email_cliente?: string;
+    nombre_cliente?: string;
+    nombre_pagador_yape?: string;
+  }) {
+    return requestJson<CourierTipOrderResponse>('/api/courier/payments/tip/order', { method: 'POST', json: payload });
+  },
+
+  /** Cobra con tarjeta (token de Culqi) la propina abierta con openTip. */
+  chargeTip(payload: { order_id: string; tip_id: string; token: string }) {
+    return requestJson<CourierTipChargeResponse>('/api/courier/payments/tip/charge', { method: 'POST', json: payload });
+  },
+
+  /** Estado de la propina del pedido; revisa en la pasarela si ya se pago. */
+  async syncTip(orderId: string): Promise<CourierTipSyncResponse> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = await getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(endpoint('/api/courier/payments/tip/sync'), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ order_id: orderId }),
+    });
+    if (response.status === 404 || response.status === 405) {
+      const data = await response.json().catch(() => null);
+      // 404 de FastAPI sin ruta: {"detail":"Not Found"}. Un pedido que no existe dice otra cosa.
+      if (!data || data.detail === 'Not Found') throw new TipNotAvailableError('Propinas no disponibles.');
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `Error HTTP ${response.status}`);
+    return data as CourierTipSyncResponse;
   },
 
   syncPayment(orderId: string) {
