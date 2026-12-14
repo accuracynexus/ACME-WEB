@@ -258,6 +258,19 @@ function createProfileLabel(row: any) {
 }
 
 export const adminDriversService = {
+  /** Elimina los datos de un repartidor que pidió la baja, ya cuadrados sus pagos. */
+  async deleteDriverData(driverId: string) {
+    const { error } = await supabase.rpc('admin_delete_driver', { p_driver: driverId });
+    if (error) return { error };
+    // Los archivos no los puede limpiar la base. Las fotos de entrega se
+    // quedan: son la constancia del pedido del cliente.
+    const bucket = supabase.storage.from('driver-documents');
+    const { data } = await bucket.list(driverId);
+    const files = (data ?? []).filter((file) => !file.name.startsWith('evidence_')).map((file) => `${driverId}/${file.name}`);
+    if (files.length) await bucket.remove(files);
+    return { error: null };
+  },
+
   createEmptyRootForm: (): DriverRootForm => ({
     user_id: '',
     full_name: '',

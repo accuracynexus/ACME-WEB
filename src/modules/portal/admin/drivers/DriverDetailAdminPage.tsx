@@ -15,6 +15,7 @@ import { AdminTimeline } from '../../../../components/admin/AdminTimeline';
 import { LoadingScreen } from '../../../../components/shared/LoadingScreen';
 import { ErrorBanner } from '../../../../components/shared/ErrorBanner';
 import { TextField } from '../../../../components/ui/TextField';
+import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 import { getPortalActorLabel, getScopeLabel } from '../../../../core/auth/portalAccess';
 import { AppRoutes } from '../../../../core/constants/routes';
 import {
@@ -68,7 +69,7 @@ function toDateTimeInput(value: string) {
 function getDriverTone(status: string) {
   const normalized = status.trim().toLowerCase();
   if (normalized === 'active' || normalized === 'available') return 'success' as const;
-  if (normalized === 'suspended' || normalized === 'blocked') return 'danger' as const;
+  if (normalized === 'suspended' || normalized === 'blocked' || normalized === 'baja_solicitada') return 'danger' as const;
   if (normalized === 'pending' || normalized === 'pending_verification') return 'warning' as const;
   return 'info' as const;
 }
@@ -92,6 +93,7 @@ export function DriverDetailAdminPage() {
   const [loading, setLoading] = useState(false);
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [rootOpen, setRootOpen] = useState(false);
@@ -236,6 +238,16 @@ export function DriverDetailAdminPage() {
     });
   };
 
+  const handleDeleteData = async () => {
+    setConfirmDelete(false);
+    if (!driverId) return;
+    await runMutation(async () => {
+      const result = await adminDriversService.deleteDriverData(driverId);
+      if (result.error) throw result.error;
+      setSuccessMessage('Datos del repartidor eliminados');
+    });
+  };
+
   const handleStateSave = async () => {
     if (!driverId) return;
     await runMutation(async () => {
@@ -358,6 +370,26 @@ export function DriverDetailAdminPage() {
             </button>
           </>
         }
+      />
+
+      {detail.status === 'baja_solicitada' ? (
+        <SectionCard
+          title="Pidió eliminar su cuenta"
+          description="Ya no puede entrar ni recibe pedidos. Cuadra sus cobranzas y liquidaciones y después elimina sus datos."
+        >
+          <button type="button" onClick={() => setConfirmDelete(true)} className="btn btn--danger btn--sm">
+            Eliminar sus datos
+          </button>
+        </SectionCard>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="¿Eliminar los datos de este repartidor?"
+        description="Se borran sus datos de contacto, DNI, licencia, documentos, vehículo y ubicaciones. Se conservan sus entregas y montos. No se puede deshacer."
+        confirmLabel="Eliminar datos"
+        onConfirm={handleDeleteData}
+        onCancel={() => setConfirmDelete(false)}
       />
 
       <AdminTabs

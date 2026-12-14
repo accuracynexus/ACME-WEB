@@ -552,3 +552,54 @@ export function ComplaintsBookPage() {
     </LegalLayout>
   );
 }
+
+/**
+ * Eliminacion de cuenta. Google Play exige una pagina publica donde pedirla sin
+ * tener que reinstalar la app; la URL se declara en Play Console.
+ */
+export function DeleteAccountPage() {
+  const asunto = encodeURIComponent('Eliminar mi cuenta de ACME Pedidos');
+  return (
+    <LegalLayout title="Eliminar tu cuenta" intro="Puedes pedir que eliminemos tu cuenta de ACME Pedidos cuando quieras.">
+      <h2>Desde la app</h2>
+      <ol>
+        <li>Abre ACME Pedidos e inicia sesión.</li>
+        <li>Entra a <strong>Mi perfil</strong>.</li>
+        <li>Al final de la pantalla, toca <strong>Eliminar mi cuenta</strong> y confirma.</li>
+      </ol>
+      <p>Se elimina al momento.</p>
+
+      <h2>Repartidores (app ACME Driver)</h2>
+      <ol>
+        <li>Abre ACME Driver e inicia sesión.</li>
+        <li>Entra a <strong>Perfil</strong>.</li>
+        <li>Al final de la pantalla, toca <strong>Eliminar mi cuenta</strong> y envía la solicitud.</li>
+      </ol>
+      <p>
+        La cuenta se cierra al momento. Después de cuadrar tus cobros y pagos pendientes, en un máximo de 30 días,
+        eliminamos tus datos de contacto, DNI, licencia, documentos, vehículo y ubicaciones. Conservamos el registro de
+        tus entregas y sus montos por obligaciones contables.
+      </p>
+
+      <h2>Sin la app</h2>
+      <p>
+        Escríbenos a <a href={`mailto:${BusinessInfo.email}?subject=${asunto}`}>{BusinessInfo.email}</a> desde el correo
+        con el que te registraste, pidiendo eliminar tu cuenta. La eliminamos en un máximo de 15 días hábiles y te
+        confirmamos por el mismo correo.
+      </p>
+
+      <h2>Qué se borra</h2>
+      <p>Tu nombre, correo, teléfono, documento, fecha de nacimiento, foto, direcciones, favoritos, canasta, medios de pago guardados y mensajes. También se cierra el acceso a la cuenta.</p>
+
+      <h2>Qué conservamos</h2>
+      <p>
+        El registro de montos y productos de tus pedidos y comprobantes, por obligaciones contables y tributarias, y las
+        hojas del Libro de Reclamaciones durante el plazo que exige la ley. Ya no quedan asociados a tus datos de contacto
+        ni a una cuenta activa.
+      </p>
+
+      <h2>Antes de eliminarla</h2>
+      <p>Si tienes un pedido pagado en curso, espera a que se entregue o se cancele.</p>
+    </LegalLayout>
+  );
+}

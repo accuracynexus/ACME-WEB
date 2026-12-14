@@ -17,7 +17,7 @@ import { ContactPage } from '../../modules/public/contact/ContactPage';
 import { HazteDriverPage } from '../../modules/public/downloads/HazteDriverPage';
 import { MyOrdersPage } from '../../modules/public/orders/MyOrdersPage';
 import { OrderConfirmationPage } from '../../modules/public/orders/OrderConfirmationPage';
-import { TermsPage, PrivacyPage, CookiesPage, RefundsPage, ComplaintsBookPage } from '../../modules/public/legal/LegalPages';
+import { TermsPage, PrivacyPage, CookiesPage, RefundsPage, ComplaintsBookPage, DeleteAccountPage } from '../../modules/public/legal/LegalPages';
 import { PrivateRoute } from '../../modules/auth/guards/PrivateRoute';
 import { AdminDashboardPage } from '../../modules/portal/admin/dashboard/AdminDashboardPage';
 import { CommercePage } from '../../modules/portal/admin/commerce/CommercePage';
@@ -82,6 +82,7 @@ export function AppRouter() {
         <Route path="pedido/:orderId" element={<OrderConfirmationPage />} />
         <Route path="terminos-y-condiciones" element={<TermsPage />} />
         <Route path="politica-de-privacidad" element={<PrivacyPage />} />
+        <Route path="eliminar-cuenta" element={<DeleteAccountPage />} />
         <Route path="politica-de-cookies" element={<CookiesPage />} />
         <Route path="devoluciones-y-cancelaciones" element={<RefundsPage />} />
         <Route path="libro-de-reclamaciones" element={<ComplaintsBookPage />} />

@@ -1,5 +1,7 @@
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { FieldGroup, TextAreaField } from '../../../../components/admin/AdminFields';
+import { IconArrowDown, IconArrowUp, IconCheck, IconClose, IconEdit, IconPlus, IconPower, IconSpinner, IconTrash, IconUpload } from '../../../../components/admin/AdminIcons';
+import { AdminModalForm } from '../../../../components/admin/AdminModalForm';
 import { AdminPageFrame, FormStatusBar, SectionCard } from '../../../../components/admin/AdminScaffold';
 import { SectionSkeleton } from '../../../../components/shared/Skeleton';
 import { ErrorBanner } from '../../../../components/shared/ErrorBanner';
@@ -16,6 +18,7 @@ import {
   validatePromoForm,
 } from '../../../../core/services/appPromosService';
 import { PortalContext } from '../../../auth/session/PortalContext';
+import './AppPromosAdminPage.css';
 
 /**
  * Tarjeta tal como se ve en el inicio de la app.
@@ -121,6 +124,107 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
+/** Lo que conviene subir en cada hueco de la tarjeta (mide 350 x 178 en la app). */
+const ART_GUIDE = {
+  cenefa: {
+    title: 'Cenefa (adorno de arriba)',
+    width: 1983,
+    height: 793,
+    tip: 'Recomendado: 1983 x 793 px (2.5 : 1), PNG o WebP con fondo transparente y el adorno pegado al borde superior. Maximo 2 MB.',
+  },
+  figura: {
+    title: 'Figura (imagen de la derecha)',
+    width: 1200,
+    height: 1200,
+    tip: 'Recomendado: 1200 x 1200 px (cuadrada), PNG o WebP con fondo transparente y sin margenes vacios. Maximo 2 MB.',
+  },
+} as const;
+
+function ArtField({
+  kind,
+  value,
+  busy,
+  onChange,
+  onUpload,
+}: {
+  kind: 'cenefa' | 'figura';
+  value: string | null;
+  busy: boolean;
+  onChange: (value: string | null) => void;
+  onUpload: (file: File | undefined) => void;
+}) {
+  const guide = ART_GUIDE[kind];
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const src = resolvePromoArt(value);
+  const isUpload = Boolean(value?.startsWith('https://'));
+
+  useEffect(() => setSize(null), [src]);
+
+  // Solo se avisa sobre lo que sube el admin; el arte incluido ya esta calibrado.
+  const warning = !isUpload || !size
+    ? null
+    : kind === 'cenefa' && Math.abs(size.width / size.height - guide.width / guide.height) > 0.4
+      ? 'La proporcion no es 2.5 : 1; la cenefa puede tapar el texto o quedar muy baja.'
+      : size.width < guide.width / 2
+        ? 'La imagen es pequena y puede verse borrosa en el celular.'
+        : null;
+
+  return (
+    <div className="promo-art">
+      <h4>{guide.title}</h4>
+      <div className="promo-art__thumb">
+        {src ? (
+          <img src={src} alt="" onLoad={(event) => setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} />
+        ) : (
+          'Sin imagen'
+        )}
+      </div>
+      <div className="promo-art__body">
+        <select
+          aria-label={guide.title}
+          value={isUpload ? '__subida__' : value ?? ''}
+          onChange={(event) => onChange(event.target.value === '__subida__' ? value : event.target.value || null)}
+        >
+          <option value="">Sin imagen</option>
+          {PROMO_ART.filter((art) => art.kind === kind).map((art) => (
+            <option key={art.key} value={`asset:${art.key}`}>
+              {art.label}
+            </option>
+          ))}
+          {isUpload ? <option value="__subida__">Imagen subida</option> : null}
+        </select>
+        <div className="promo-actions">
+          <button type="button" className="promo-btn" disabled={busy} onClick={() => inputRef.current?.click()}>
+            {busy ? <IconSpinner /> : <IconUpload />}
+            {busy ? 'Subiendo...' : 'Subir imagen'}
+          </button>
+          {value ? (
+            <button type="button" className="promo-btn promo-btn--icon" title="Quitar imagen" aria-label="Quitar imagen" onClick={() => onChange(null)}>
+              <IconClose />
+            </button>
+          ) : null}
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/webp,image/jpeg"
+          hidden
+          onChange={(event) => {
+            onUpload(event.target.files?.[0]);
+            event.target.value = '';
+          }}
+        />
+      </div>
+      <p className="promo-art__tip">
+        {guide.tip}
+        {size ? ` Actual: ${size.width} x ${size.height} px.` : ''}
+      </p>
+      {warning ? <p className="promo-art__warn">{warning}</p> : null}
+    </div>
+  );
+}
+
 function statusOf(promo: AppPromo, today: string) {
   if (!promo.activo) return { label: 'Apagada', color: 'var(--acme-text-muted)' };
   if (promo.desde && promo.desde > today) return { label: `Desde ${promo.desde}`, color: '#b45309' };
@@ -192,6 +296,14 @@ export function AppPromosAdminPage() {
 
   const patch = (changes: Partial<AppPromoForm>) => setForm((current) => ({ ...current, ...changes }));
 
+  const closeEditor = () => {
+    const original = promos.find((promo) => promo.id === editingId);
+    const initial = original ? toForm(original) : createEmptyPromoForm();
+    if (JSON.stringify(initial) !== JSON.stringify(form) && !window.confirm('Hay cambios sin guardar. Cerrar de todos modos?')) return;
+    setEditingId(null);
+    setError(null);
+  };
+
   const save = async () => {
     const problem = validatePromoForm(form);
     if (problem) {
@@ -231,39 +343,6 @@ export function AppPromosAdminPage() {
     patch({ [kind]: result.url } as Partial<AppPromoForm>);
   };
 
-  const artSelect = (kind: 'cenefa' | 'figura', title: string, hint: string) => {
-    const value = form[kind] ?? '';
-    const isUpload = value.startsWith('https://');
-    return (
-      <FieldGroup label={title} hint={hint}>
-        <select
-          value={isUpload ? '__subida__' : value}
-          onChange={(event) => patch({ [kind]: event.target.value === '__subida__' ? form[kind] : event.target.value || null } as Partial<AppPromoForm>)}
-          style={{ minHeight: '42px', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--acme-border-strong)', background: 'var(--acme-surface)', color: 'var(--acme-text)' }}
-        >
-          <option value="">Sin imagen</option>
-          {PROMO_ART.filter((art) => art.kind === kind).map((art) => (
-            <option key={art.key} value={`asset:${art.key}`}>
-              {art.label}
-            </option>
-          ))}
-          {isUpload ? <option value="__subida__">Imagen subida</option> : null}
-        </select>
-        <input
-          type="file"
-          accept="image/png,image/webp,image/jpeg"
-          disabled={uploading !== null}
-          onChange={(event) => {
-            upload(kind, event.target.files?.[0]);
-            event.target.value = '';
-          }}
-          style={{ fontSize: '13px' }}
-        />
-        {uploading === kind ? <span style={{ fontSize: '12px', color: 'var(--acme-text-muted)' }}>Subiendo...</span> : null}
-      </FieldGroup>
-    );
-  };
-
   if (!canManage) {
     return <div>Solo el administrador del sistema puede editar las promociones de la app.</div>;
   }
@@ -285,12 +364,13 @@ export function AppPromosAdminPage() {
         },
       ]}
       actions={
-        <button type="button" className="btn btn--primary btn--sm" onClick={startNew} disabled={editingId !== null}>
+        <button type="button" className="promo-btn promo-btn--primary" onClick={startNew}>
+          <IconPlus />
           Nueva tarjeta
         </button>
       }
     >
-      {error ? <ErrorBanner message={error} /> : null}
+      {error && editingId === null ? <ErrorBanner message={error} /> : null}
 
       <SectionCard
         title="Tarjetas en la app"
@@ -301,105 +381,115 @@ export function AppPromosAdminPage() {
         ) : promos.length === 0 ? (
           <p style={{ color: 'var(--acme-text-muted)' }}>No hay tarjetas. Sin ninguna, el inicio de la app no muestra el carrusel.</p>
         ) : (
-          <div style={{ display: 'grid', gap: '18px' }}>
+          <div className="promo-grid">
             {promos.map((promo, index) => {
               const status = statusOf(promo, today);
               return (
-                <div key={promo.id} style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <article key={promo.id} className="promo-item">
                   <PromoCardPreview promo={toForm(promo)} />
-                  <div style={{ display: 'grid', gap: '10px', minWidth: '220px' }}>
-                    <div>
-                      <strong style={{ color: status.color }}>{status.label}</strong>
-                      <div style={{ color: 'var(--acme-text-muted)', fontSize: '13px' }}>
-                        {promo.desde || promo.hasta ? `Vigencia: ${promo.desde ?? 'siempre'} → ${promo.hasta ?? 'sin fin'}` : 'Sin fechas: sale siempre'}
-                      </div>
-                    </div>
-                    <div className="btn-group" style={{ flexWrap: 'wrap' }}>
-                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => startEdit(promo)} disabled={saving || editingId !== null}>
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--secondary btn--sm"
-                        onClick={() => run(() => appPromosService.setActive(promo.id, !promo.activo), promo.activo ? 'Tarjeta apagada.' : 'Tarjeta encendida.')}
-                        disabled={saving}
-                      >
-                        {promo.activo ? 'Apagar' : 'Encender'}
-                      </button>
-                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => move(index, -1)} disabled={saving || index === 0} title="Subir">
-                        ↑
-                      </button>
-                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => move(index, 1)} disabled={saving || index === promos.length - 1} title="Bajar">
-                        ↓
-                      </button>
-                      <button type="button" className="btn btn--ghost btn--sm" style={{ color: 'var(--acme-red)' }} onClick={() => remove(promo)} disabled={saving}>
-                        Borrar
-                      </button>
-                    </div>
+                  <div className="promo-item__info">
+                    <span className="promo-badge" style={{ color: status.color }}>{status.label}</span>
+                    <span>
+                      {promo.desde || promo.hasta ? `${promo.desde ?? 'siempre'} → ${promo.hasta ?? 'sin fin'}` : 'Sin fechas: sale siempre'}
+                    </span>
                   </div>
-                </div>
+                  <div className="promo-actions">
+                    <button type="button" className="promo-btn promo-btn--primary" onClick={() => startEdit(promo)} disabled={saving}>
+                      <IconEdit />
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="promo-btn"
+                      onClick={() => run(() => appPromosService.setActive(promo.id, !promo.activo), promo.activo ? 'Tarjeta apagada.' : 'Tarjeta encendida.')}
+                      disabled={saving}
+                    >
+                      <IconPower />
+                      {promo.activo ? 'Apagar' : 'Encender'}
+                    </button>
+                    <button type="button" className="promo-btn promo-btn--icon" onClick={() => move(index, -1)} disabled={saving || index === 0} title="Subir" aria-label="Subir">
+                      <IconArrowUp />
+                    </button>
+                    <button type="button" className="promo-btn promo-btn--icon" onClick={() => move(index, 1)} disabled={saving || index === promos.length - 1} title="Bajar" aria-label="Bajar">
+                      <IconArrowDown />
+                    </button>
+                    <button type="button" className="promo-btn promo-btn--icon promo-btn--danger" onClick={() => remove(promo)} disabled={saving} title="Borrar" aria-label="Borrar">
+                      <IconTrash />
+                    </button>
+                  </div>
+                </article>
               );
             })}
           </div>
         )}
       </SectionCard>
 
-      {editingId !== null ? (
-        <SectionCard title={editingId === 'new' ? 'Nueva tarjeta' : 'Editar tarjeta'} description="La vista previa se actualiza mientras escribes.">
-          <div style={{ display: 'flex', gap: '28px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <div style={{ position: 'sticky', top: '16px' }}>
-              <PromoCardPreview promo={form} />
-            </div>
-            <div style={{ display: 'grid', gap: '16px', flex: '1 1 340px', minWidth: '280px' }}>
-              <FieldGroup label="Insignia (fecha)" hint='Corta, en mayusculas: "31 OCT", "1 Y 2 NOV".'>
-                <TextField value={form.fecha_label} onChange={(event) => patch({ fecha_label: event.target.value })} maxLength={20} />
-              </FieldGroup>
-              <FieldGroup label="Titulo" hint="Hasta 2 lineas en la tarjeta.">
-                <TextField value={form.titulo} onChange={(event) => patch({ titulo: event.target.value })} maxLength={60} />
-              </FieldGroup>
-              <FieldGroup label="Detalle" hint={`${form.detalle.length}/140 · se corta en 2 lineas.`}>
-                <TextAreaField value={form.detalle} onChange={(event) => patch({ detalle: event.target.value })} maxLength={140} rows={2} />
-              </FieldGroup>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
-                <ColorField label="Fondo (claro)" value={form.color_inicio} onChange={(value) => patch({ color_inicio: value })} />
-                <ColorField label="Fondo (oscuro)" value={form.color_fin} onChange={(value) => patch({ color_fin: value })} />
-                <ColorField label="Color de la insignia" value={form.acento} onChange={(value) => patch({ acento: value })} />
-              </div>
-
-              {artSelect('cenefa', 'Cenefa (arriba)', 'Adorno que cuelga del borde superior.')}
-              {artSelect('figura', 'Figura (derecha)', 'Imagen principal. PNG con fondo transparente, hasta 2 MB.')}
-
-              <FieldGroup label={`Alto de la figura: ${form.altura_figura}`} hint="Cada imagen trae su propio aire; ajusta hasta que se vea pareja.">
-                <input type="range" min={80} max={220} value={form.altura_figura} onChange={(event) => patch({ altura_figura: Number(event.target.value) })} />
-              </FieldGroup>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
-                <FieldGroup label="Desde (opcional)">
-                  <TextField type="date" value={form.desde ?? ''} onChange={(event) => patch({ desde: event.target.value || null })} />
-                </FieldGroup>
-                <FieldGroup label="Hasta (opcional)">
-                  <TextField type="date" value={form.hasta ?? ''} onChange={(event) => patch({ hasta: event.target.value || null })} />
-                </FieldGroup>
-              </div>
-
-              <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '14px' }}>
-                <input type="checkbox" checked={form.activo} onChange={(event) => patch({ activo: event.target.checked })} />
-                Mostrar en la app
-              </label>
-
-              <div className="btn-group">
-                <button type="button" className="btn btn--primary" onClick={save} disabled={saving || uploading !== null}>
-                  {saving ? 'Guardando...' : 'Guardar'}
-                </button>
-                <button type="button" className="btn btn--secondary" onClick={() => setEditingId(null)} disabled={saving}>
-                  Cancelar
-                </button>
-              </div>
-            </div>
+      <AdminModalForm
+        open={editingId !== null}
+        maxWidth={960}
+        title={editingId === 'new' ? 'Nueva tarjeta' : 'Editar tarjeta'}
+        description="La vista previa se actualiza mientras escribes."
+        onClose={closeEditor}
+        actions={
+          <>
+            <button type="button" className="promo-btn" onClick={closeEditor} disabled={saving}>
+              <IconClose />
+              Cancelar
+            </button>
+            <button type="button" className="promo-btn promo-btn--primary" onClick={save} disabled={saving || uploading !== null}>
+              {saving ? <IconSpinner /> : <IconCheck />}
+              {saving ? 'Guardando...' : 'Guardar'}
+            </button>
+          </>
+        }
+      >
+        {error ? <ErrorBanner message={error} /> : null}
+        <div className="promo-editor">
+          <div className="promo-editor__preview">
+            <strong>Asi se ve en la app</strong>
+            <PromoCardPreview promo={form} />
+            <small>Tamano real de la tarjeta: 350 x 178. El texto ocupa la mitad izquierda; la figura va a la derecha.</small>
           </div>
-        </SectionCard>
-      ) : null}
+          <div className="promo-editor__form">
+            <FieldGroup label="Insignia (fecha)" hint='Corta, en mayusculas: "31 OCT", "1 Y 2 NOV".'>
+              <TextField value={form.fecha_label} onChange={(event) => patch({ fecha_label: event.target.value })} maxLength={20} />
+            </FieldGroup>
+            <FieldGroup label="Titulo" hint="Hasta 2 lineas en la tarjeta.">
+              <TextField value={form.titulo} onChange={(event) => patch({ titulo: event.target.value })} maxLength={60} />
+            </FieldGroup>
+            <FieldGroup label="Detalle" hint={`${form.detalle.length}/140 · se corta en 2 lineas.`}>
+              <TextAreaField value={form.detalle} onChange={(event) => patch({ detalle: event.target.value })} maxLength={140} rows={2} />
+            </FieldGroup>
+
+            <div className="promo-row">
+              <ColorField label="Fondo (claro)" value={form.color_inicio} onChange={(value) => patch({ color_inicio: value })} />
+              <ColorField label="Fondo (oscuro)" value={form.color_fin} onChange={(value) => patch({ color_fin: value })} />
+              <ColorField label="Color de la insignia" value={form.acento} onChange={(value) => patch({ acento: value })} />
+            </div>
+
+            <ArtField kind="cenefa" value={form.cenefa} busy={uploading === 'cenefa'} onChange={(value) => patch({ cenefa: value })} onUpload={(file) => upload('cenefa', file)} />
+            <ArtField kind="figura" value={form.figura} busy={uploading === 'figura'} onChange={(value) => patch({ figura: value })} onUpload={(file) => upload('figura', file)} />
+
+            <FieldGroup label={`Alto de la figura: ${form.altura_figura}`} hint="Ajusta hasta que se vea pareja en la vista previa.">
+              <input type="range" min={80} max={220} value={form.altura_figura} onChange={(event) => patch({ altura_figura: Number(event.target.value) })} />
+            </FieldGroup>
+
+            <div className="promo-row">
+              <FieldGroup label="Desde (opcional)">
+                <TextField type="date" value={form.desde ?? ''} onChange={(event) => patch({ desde: event.target.value || null })} />
+              </FieldGroup>
+              <FieldGroup label="Hasta (opcional)">
+                <TextField type="date" value={form.hasta ?? ''} onChange={(event) => patch({ hasta: event.target.value || null })} />
+              </FieldGroup>
+            </div>
+
+            <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '14px' }}>
+              <input type="checkbox" checked={form.activo} onChange={(event) => patch({ activo: event.target.checked })} />
+              Mostrar en la app
+            </label>
+          </div>
+        </div>
+      </AdminModalForm>
 
       <FormStatusBar dirty={false} saving={saving} error={null} successMessage={success} />
     </AdminPageFrame>

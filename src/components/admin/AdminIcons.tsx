@@ -117,6 +117,35 @@ export const IconSpinner = ({ size = 15 }: IconProps) => (
   </svg>
 );
 
+export const IconArrowUp = ({ size = 15 }: IconProps) => (
+  <svg {...base(size)}>
+    <line x1="12" y1="19" x2="12" y2="5" />
+    <polyline points="5 12 12 5 19 12" />
+  </svg>
+);
+
+export const IconArrowDown = ({ size = 15 }: IconProps) => (
+  <svg {...base(size)}>
+    <line x1="12" y1="5" x2="12" y2="19" />
+    <polyline points="19 12 12 19 5 12" />
+  </svg>
+);
+
+export const IconPower = ({ size = 15 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M18.4 6.6a9 9 0 1 1-12.8 0" />
+    <line x1="12" y1="2" x2="12" y2="12" />
+  </svg>
+);
+
+export const IconUpload = ({ size = 15 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="17 8 12 3 7 8" />
+    <line x1="12" y1="3" x2="12" y2="15" />
+  </svg>
+);
+
 export const IconArrowRight = ({ size = 15 }: IconProps) => (
   <svg {...base(size)}>
     <line x1="5" y1="12" x2="19" y2="12" />

@@ -180,9 +180,9 @@ export function HomePage() {
         }
         .acme-char-entrega {
           position: absolute;
-          left: -40px;
-          top: -300px;
-          width: 320px;
+          left: -48px;
+          bottom: calc(100% + 6px);
+          width: 240px;
           z-index: 99;
           pointer-events: none;
           filter: drop-shadow(0 20px 40px rgba(0,0,0,0.12));
@@ -195,16 +195,22 @@ export function HomePage() {
         }
         @media (max-width: 1200px) {
           .acme-char-moto { width: 360px; right: -60px; top: -150px; }
-          .acme-char-entrega { width: 230px; left: -40px; top: -250px; }
+          .acme-char-entrega { width: 200px; left: -28px; }
         }
         @media (max-width: 960px) {
           .acme-char-moto { display: none; }
           .acme-char-entrega { display: none; }
         }
 
+        /* La moto sobresale a la derecha: se recorta para que no haya scroll
+           horizontal (clip no corta lo que sube). */
+        .page-shell { overflow-x: clip; }
+        .hero-svg-wrapper > svg { max-width: 100%; height: auto; }
+
         /* Responsive Layouts */
         .acme-hero { display: grid; grid-template-columns: 1fr 1fr; padding: 120px 80px 60px; gap: 48px; align-items: center; position: relative; overflow: hidden; min-height: 88vh; background: #fff; }
-        .acme-hero-bg { position: absolute; left: -150px; top: -150px; width: 1000px; height: 820px; pointer-events: none; transform: scaleX(-1); opacity: 0.9; }
+        /* El fondo morado termina antes de la mitad: el texto va siempre sobre blanco. */
+        .acme-hero-bg { position: absolute; left: -150px; top: -150px; width: min(1000px, calc(50% + 140px)); height: 820px; pointer-events: none; transform: scaleX(-1); opacity: 0.9; }
         .acme-cats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; max-width: 900px; margin: 0 auto; }
         .acme-feats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
         .acme-city-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: center; padding: 80px; }
@@ -379,6 +385,14 @@ export function HomePage() {
           color: #fff;
           transform: translateY(-2px);
           box-shadow: 0 12px 24px rgba(77,20,140,0.25);
+        }
+
+        /* Laptops chicas o de poca altura: la portada entra en una pantalla. */
+        @media (min-width: 961px) and (max-width: 1440px), (min-width: 961px) and (max-height: 820px) {
+          .acme-hero { padding: 96px 56px 32px; gap: 32px; min-height: min(100vh, 720px); }
+          .hero-svg-wrapper > svg { max-width: min(100%, calc(100vh - 170px)); }
+          .acme-hero-h1 { font-size: clamp(2.4rem, min(4vw, 7vh), 3.4rem); margin-bottom: 14px; }
+          .acme-hero-sub { font-size: .98rem; line-height: 1.6; margin-bottom: 22px; }
         }
 
         @media (max-width: 1024px) {
@@ -898,12 +912,13 @@ export function HomePage() {
 
       {/* ── CITY ── */}
       <section className="acme-city-grid" style={{ position: 'relative', overflow: 'visible' }}>
-        <img
-          src={repartidorEntregandoImg}
-          alt="Repartidor de ACME entregando un pedido"
-          className="acme-char-entrega"
-        />
-        <div>
+        <div style={{ position: 'relative' }}>
+          {/* Se apoya encima del rotulo: asi nunca lo tapa, mida lo que mida la seccion. */}
+          <img
+            src={repartidorEntregandoImg}
+            alt="Repartidor de ACME entregando un pedido"
+            className="acme-char-entrega"
+          />
           <div style={{ color: '#ff6200', fontSize: '.82rem', fontWeight: 800, letterSpacing: '1.5px', textTransform: 'uppercase', marginBottom: '10px' }}>Cobertura</div>
           <h2 className="acme-city-h2">
             La app de delivery que <span style={{ color: '#4d148c' }}>llegó a Huancavelica</span>

@@ -127,9 +127,14 @@ export function PublicLayout() {
           .public-header-actions .acme-nav-link { padding: 8px 11px; gap: 6px; }
           .public-header-nav { gap: 2px !important; }
         }
+        /* Laptops chicas: los iconos se quedan; se achica letra y aire. */
         @media (max-width: 1320px) {
+          .public-header-nav .acme-nav-link,
+          .public-header-actions .acme-nav-link { padding: 7px 8px; gap: 5px; font-size: 13px !important; }
+          .public-header-nav { gap: 0 !important; }
+          .public-header-actions { gap: 4px !important; }
           .public-header-nav .acme-nav-icon,
-          .acme-nav-portal .acme-nav-icon { display: none; }
+          .public-header-actions .acme-nav-icon { width: 15px; height: 15px; }
         }
         .acme-mobile-nav-link.active .acme-nav-icon,
         .acme-mobile-nav-link:hover .acme-nav-icon { color: #4d148c; }
@@ -807,6 +812,7 @@ export function PublicLayout() {
         <div className="acme-footer-legal">
           <Link to={AppRoutes.public.terms}>Términos y condiciones</Link>
           <Link to={AppRoutes.public.privacy}>Política de privacidad</Link>
+          <Link to="/eliminar-cuenta">Eliminar cuenta</Link>
           <Link to={AppRoutes.public.cookies}>Política de cookies</Link>
           <a href="#" onClick={(e) => { e.preventDefault(); openCookieSettings(); }}>Configurar cookies</a>
           <Link to={AppRoutes.public.refunds}>Devoluciones y cancelaciones</Link>

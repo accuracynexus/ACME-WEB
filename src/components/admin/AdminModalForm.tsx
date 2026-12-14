@@ -8,6 +8,7 @@ export function AdminModalForm({
   children,
   onClose,
   actions,
+  maxWidth = 680,
 }: {
   open: boolean;
   title: string;
@@ -15,6 +16,7 @@ export function AdminModalForm({
   children: ReactNode;
   onClose: () => void;
   actions?: ReactNode;
+  maxWidth?: number;
 }) {
   // Escape para cerrar + bloqueo del scroll de fondo mientras esta abierto.
   useEffect(() => {
@@ -60,7 +62,7 @@ export function AdminModalForm({
     >
       <div
         style={{
-          width: 'min(680px, 100%)',
+          width: `min(${maxWidth}px, 100%)`,
           maxHeight: '90dvh',
           background: 'var(--acme-surface)',
           borderRadius: 'var(--acme-radius-xl)',

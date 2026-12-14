@@ -41,7 +41,7 @@ function formatDateTime(value: string) {
 function getDriverTone(status: string) {
   const normalized = status.trim().toLowerCase();
   if (normalized === 'active' || normalized === 'available') return 'success' as const;
-  if (normalized === 'suspended' || normalized === 'blocked') return 'danger' as const;
+  if (normalized === 'suspended' || normalized === 'blocked' || normalized === 'baja_solicitada') return 'danger' as const;
   if (normalized === 'pending' || normalized === 'pending_verification') return 'warning' as const;
   return 'info' as const;
 }
@@ -246,7 +246,7 @@ export function DriversAdminPage() {
                   render: (record) => (
                     <div style={{ display: 'grid', gap: '4px' }}>
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                        <StatusPill label={record.status.toUpperCase()} tone={getDriverTone(record.status)} />
+                        <StatusPill label={record.status.replace('_', ' ').toUpperCase()} tone={getDriverTone(record.status)} />
                         <StatusPill label={record.is_online ? 'ONLINE' : 'OFFLINE'} tone={record.is_online ? 'success' : 'neutral'} />
                       </div>
                       <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--acme-text-muted)' }}>
