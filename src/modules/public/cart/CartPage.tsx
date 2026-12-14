@@ -20,6 +20,7 @@ import { IzipaySdkForm } from '../pay/IzipaySdkForm';
 import { isIzipaySdkUnknown, type IzipaySdkCheckout, type IzipaySdkResponse } from '../../../core/payments/izipaySdk';
 import { MAX_CART_BRANCHES, usePublicStore } from '../store/PublicStoreContext';
 import { YapePropioPanel } from './YapePropioPanel';
+import { loadCulqiScript } from '../../../core/payments/culqiCheckout';
 import { DemandaAviso } from './DemandaAviso';
 import type { YapePropioSesion } from '../../../core/payments/yapePropio';
 
@@ -53,7 +54,6 @@ declare global {
   }
 }
 
-const CULQI_SCRIPT_ID = 'culqi-checkout-v4';
 const LEAFLET_SCRIPT_ID = 'leaflet-map';
 const LEAFLET_CSS_ID = 'leaflet-map-css';
 // Se piden TODOS los metodos de pago: asi el cliente ve todo lo que la cuenta
@@ -294,7 +294,6 @@ const HUANCAVELICA_COVERAGE_POLYGON: GeoPoint[] = HUANCAVELICA_COVERAGE_POINTS.m
   lat: point.lat,
   lng: point.lng,
 }));
-let culqiScriptPromise: Promise<void> | null = null;
 let leafletScriptPromise: Promise<void> | null = null;
 
 function formatMoney(value: number, currency = 'PEN') {
@@ -303,33 +302,6 @@ function formatMoney(value: number, currency = 'PEN') {
     currency,
     minimumFractionDigits: 2,
   }).format(value);
-}
-
-function loadCulqiScript() {
-  if (window.Culqi) return Promise.resolve();
-  if (culqiScriptPromise) return culqiScriptPromise;
-
-  culqiScriptPromise = new Promise<void>((resolve, reject) => {
-    const existingScript = document.getElementById(CULQI_SCRIPT_ID) as HTMLScriptElement | null;
-    if (existingScript) {
-      existingScript.addEventListener('load', () => resolve(), { once: true });
-      existingScript.addEventListener('error', () => reject(new Error('No se pudo cargar Culqi Checkout.')), { once: true });
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.id = CULQI_SCRIPT_ID;
-    script.src = 'https://checkout.culqi.com/js/v4';
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      culqiScriptPromise = null;
-      reject(new Error('No se pudo cargar Culqi Checkout.'));
-    };
-    document.body.appendChild(script);
-  });
-
-  return culqiScriptPromise;
 }
 
 function loadLeafletScript() {

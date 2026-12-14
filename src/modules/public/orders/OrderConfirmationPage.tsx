@@ -6,6 +6,7 @@ import { courierPaymentService } from '../../../core/services/courierPaymentServ
 import { fetchOrderGateway } from '../../../core/services/orderPaymentGatewayService';
 import { usePublicStore } from '../store/PublicStoreContext';
 import { OrderRatingPanel } from './OrderRatingPanel';
+import { OrderTipPanel } from './OrderTipPanel';
 import { YapeReclamoPanel } from './YapeReclamoPanel';
 import {
   ORDER_STEPS,
@@ -119,6 +120,8 @@ export function OrderConfirmationPage() {
         {order.status === 'delivered' && (
           <OrderRatingPanel orderId={order.id} merchantLabel={order.merchant_label} withDriver={order.fulfillment_type !== 'pickup'} />
         )}
+
+        {order.status === 'delivered' && order.fulfillment_type !== 'pickup' && <OrderTipPanel orderId={order.id} />}
 
         <div className="orders-confirm__grid">
           <div className="orders-panel">
