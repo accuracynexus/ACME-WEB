@@ -4,6 +4,7 @@ import { AdminDataTable } from '../../../../components/admin/AdminDataTable';
 import { AdminPageFrame, SectionCard, StatusPill } from '../../../../components/admin/AdminScaffold';
 import { SectionSkeleton } from '../../../../components/shared/Skeleton';
 import { ErrorBanner } from '../../../../components/shared/ErrorBanner';
+import { isErrandBranch, writtenAddress } from '../../../../core/admin/utils/errand';
 import { isOrderAwaitingPayment, normalizeAdminOrderStatus } from '../../../../core/admin/utils/orderWorkflow';
 import { getPortalActorLabel, getScopeLabel } from '../../../../core/auth/portalAccess';
 import { AppRoutes } from '../../../../core/constants/routes';
@@ -177,11 +178,11 @@ export function OrdersAdminPage() {
                 render: (order) => (
                   <div style={{ display: 'grid', gap: '6px' }}>
                     {/* Un recojo (encargo) tiene dos puntos: de donde se recoge y a donde se lleva. */}
-                    {order.pickup_address ? (
+                    {order.is_errand ? (
                       <>
                         <span>Recojo</span>
                         <span style={{ color: 'var(--acme-text-muted)' }}>
-                          De: {order.pickup_address}
+                          De: {writtenAddress(order.pickup_address) || 'Sin direccion escrita'}
                           <br />A: {order.address_label}
                         </span>
                       </>
@@ -215,16 +216,16 @@ export function OrdersAdminPage() {
               {
                 id: 'status',
                 header: 'Estado',
-                render: (order) => <OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} />,
+                render: (order) => <OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} isErrand={order.is_errand} />,
               },
               // La tienda ve solo lo de sus productos; el delivery y los
               // cargos de servicio son de ACME y no le corresponden.
               {
                 id: 'total',
-                header: isPlatformAdmin ? 'Total' : 'Productos',
+                header: isPlatformAdmin || isErrandBranch(branchId) ? 'Total' : 'Productos',
                 align: 'right',
                 // merchant_products: sin las bebidas ACME, que no son del negocio.
-                render: (order) => formatMoney(isPlatformAdmin ? order.total : order.merchant_products),
+                render: (order) => formatMoney(isPlatformAdmin || order.is_errand ? order.total : order.merchant_products),
               },
               // Solo "Abrir ficha": los pasos se marcan dentro de la ficha, donde
               // el local ve las instrucciones y el recordatorio de empaque.

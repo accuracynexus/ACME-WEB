@@ -39,6 +39,7 @@ import {
 import { PortalContext } from '../../../auth/session/PortalContext';
 import { useOrdersLiveRefresh } from '../../orders/useOrdersLiveRefresh';
 import { NextStepIcon, OrderTrafficLight } from './OrderFlowUi';
+import { ErrandCard } from './ErrandCard';
 import { firstName } from '../../../../core/services/acmeDrinksService';
 
 type DetailTab = 'summary' | 'operations' | 'support' | 'payments';
@@ -301,7 +302,7 @@ export function OrderDetailAdminPage() {
 
   // El paso que le toca al local: aceptar, preparar, empaquetar o marcar listo.
   const pasoLocal = useMemo(
-    () => (order ? getMerchantNextStep(order.status, order.payment_status, order.packed_at, order.packing_supported) : null),
+    () => (order ? getMerchantNextStep(order.status, order.payment_status, order.packed_at, order.packing_supported, order.is_errand) : null),
     [order]
   );
   const awaitingPayment = order ? isOrderAwaitingPayment(order.status, order.payment_status) : false;
@@ -489,7 +490,8 @@ export function OrderDetailAdminPage() {
   }
 
   const normalizedStatus = normalizeAdminOrderStatus(order.status);
-  const statusLabel = getAdminOrderStatusLabel(order.status, order.payment_status, order.packed_at);
+  const isErrand = order.is_errand;
+  const statusLabel = getAdminOrderStatusLabel(order.status, order.payment_status, order.packed_at, isErrand);
   const statusTone = getAdminOrderStatusTone(order.status, order.payment_status);
   const paymentMeta = getPaymentStatusMeta(order.payment_status);
   const latestCancellation = order.cancellations[0];
@@ -497,8 +499,12 @@ export function OrderDetailAdminPage() {
   // La tienda solo ve el primer nombre del cliente y no ve las bebidas ACME.
   const customerName = isPlatformAdmin ? order.customer_label : firstName(order.customer_label);
   const visibleItems = isPlatformAdmin ? order.items : order.items.filter((item) => !item.is_acme_drink);
-  // Recojo (encargo): el pedido tiene un punto de origen ademas del de entrega.
-  const isErrand = Boolean(order.delivery_detail?.pickup_address || order.delivery_detail?.pickup_item || order.delivery_detail?.pickup_lat);
+  // En un recojo la nota es el resumen automatico de los mismos datos que ya se
+  // muestran por separado. Sin el celular de quien entrega (recojos viejos) se
+  // deja, porque ahi es el unico sitio donde figura.
+  const showCustomerNote =
+    Boolean(order.special_instructions) &&
+    !(isErrand && order.special_instructions.startsWith('RECOJO') && order.delivery_detail?.pickup_contact_phone);
   // El recordatorio de empaque sirve mientras el local todavia tiene el pedido.
   const showPackingReminder =
     !isPlatformAdmin && !isErrand && ['placed', 'pending', 'confirmed', 'preparing', 'ready_for_pickup', 'assigned', 'driver_accepted'].includes(normalizedStatus);
@@ -511,6 +517,21 @@ export function OrderDetailAdminPage() {
         title: normalizedStatus === 'failed' ? 'El pedido no se completo' : 'Pedido cancelado',
         body: latestCancellation?.reason_text || latestCancellation?.reason_code || 'No hay nada mas que hacer con este pedido.',
       };
+    }
+    if (isErrand) {
+      const repartidor = order.current_driver_label || 'El repartidor';
+      if (awaitingPayment) return { tone: 'warning', title: 'Esperando el pago del cliente', body: 'El recojo se puede aceptar cuando el pago figure como pagado.' };
+      if (pasoLocal?.kind === 'accept') return { tone: 'warning', title: 'Acepta el recojo', body: 'El cliente ya pago y esta esperando. Al aceptarlo lo vera como recibido.' };
+      if (pasoLocal) return { tone: 'info', title: 'Busca un repartidor', body: 'Al pulsar el boton, el recojo se ofrece a los repartidores cercanos.' };
+      if (normalizedStatus === 'ready_for_pickup') {
+        return order.current_driver_label
+          ? { tone: 'success', title: 'Esperando al repartidor', body: `${repartidor} recogera el paquete.` }
+          : { tone: 'warning', title: 'Buscando repartidor', body: canAssignDriver ? 'Si tarda, asigna uno a mano.' : 'No hace falta hacer nada.' };
+      }
+      if (normalizedStatus === 'assigned') return { tone: 'info', title: 'Esperando que acepte', body: `Se le ofrecio el recojo a ${order.current_driver_label || 'un repartidor'}. Si no acepta, se vuelve a buscar.` };
+      if (normalizedStatus === 'driver_accepted') return { tone: 'info', title: 'El repartidor va a recoger', body: `${repartidor} va al punto de recojo.` };
+      if (normalizedStatus === 'picked_up' || normalizedStatus === 'on_the_way') return { tone: 'info', title: 'Paquete en camino', body: 'El repartidor lo lleva al punto de entrega. No hace falta hacer nada.' };
+      if (normalizedStatus === 'delivered') return { tone: 'success', title: 'Recojo entregado', body: order.delivered_at ? `Entregado el ${formatDateTime(order.delivered_at)}.` : 'El paquete se entrego.' };
     }
     if (awaitingPayment) {
       return {
@@ -600,7 +621,7 @@ export function OrderDetailAdminPage() {
         tone={nextStep.tone}
         title={nextStep.title}
         body={nextStep.body}
-        progress={<OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} size="lg" />}
+        progress={<OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} size="lg" isErrand={isErrand} />}
         actions={
           pasoLocal || canAssignDriver || canCancel ? (
             <>
@@ -652,12 +673,21 @@ export function OrderDetailAdminPage() {
       {activeTab === 'summary' ? (
         <AdminTabPanel>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '20px', alignItems: 'start' }}>
+            {isErrand ? (
+              <ErrandCard
+                detail={order.delivery_detail}
+                recipientName={isPlatformAdmin ? order.delivery_detail?.recipient_name || order.customer_label : firstName(order.delivery_detail?.recipient_name || order.customer_label)}
+                driverLabel={order.current_driver_label}
+                note={showCustomerNote ? order.special_instructions : ''}
+                onEdit={openDeliveryModal}
+              />
+            ) : (
             <SectionCard
-              title={isErrand ? 'Que se lleva' : 'Que se prepara'}
+              title="Que se prepara"
               description={`${visibleItems.reduce((sum, item) => sum + item.quantity, 0)} productos`}
             >
               {showPackingReminder ? <PackingReminder hasInstructions={Boolean(order.special_instructions)} /> : null}
-              {order.special_instructions ? (
+              {showCustomerNote ? (
                 <div
                   style={{
                     padding: '12px 14px',
@@ -726,8 +756,10 @@ export function OrderDetailAdminPage() {
                 </div>
               )}
             </SectionCard>
+            )}
 
             <div style={{ display: 'grid', gap: '20px' }}>
+              {isErrand ? null : (
               <SectionCard
                 title={order.fulfillment_type === 'pickup' ? 'Cliente' : 'Cliente y entrega'}
                 actions={
@@ -766,35 +798,11 @@ export function OrderDetailAdminPage() {
                 </div>
               </SectionCard>
 
-              {isErrand && order.delivery_detail ? (
-                <SectionCard title="Punto de recojo" description="De donde el repartidor recoge el encargo.">
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
-                    <InfoRow label="Recoger en">
-                      {order.delivery_detail.pickup_address || <EmptyValue>Sin direccion</EmptyValue>}
-                      {order.delivery_detail.pickup_lat && order.delivery_detail.pickup_lng ? (
-                        <>
-                          {' '}
-                          <a
-                            href={`https://www.google.com/maps?q=${order.delivery_detail.pickup_lat},${order.delivery_detail.pickup_lng}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ color: 'var(--acme-purple)', fontWeight: 600, whiteSpace: 'nowrap' }}
-                          >
-                            Ver en mapa
-                          </a>
-                        </>
-                      ) : null}
-                    </InfoRow>
-                    <InfoRow label="Datos del local">{order.delivery_detail.pickup_reference || <EmptyValue>Sin datos</EmptyValue>}</InfoRow>
-                    <InfoRow label="Que se recoge">{order.delivery_detail.pickup_item || <EmptyValue>Sin descripcion</EmptyValue>}</InfoRow>
-                    <InfoRow label="A nombre de">{order.delivery_detail.pickup_contact_name || <EmptyValue>Sin nombre</EmptyValue>}</InfoRow>
-                  </div>
-                </SectionCard>
-              ) : null}
+              )}
 
               {/* La tienda ve solo el monto de sus productos: delivery, servicio,
                   propina y el total que paga el cliente son de ACME. */}
-              {!isPlatformAdmin ? (
+              {!isPlatformAdmin && !isErrand ? (
                 <SectionCard title="Tus productos">
                   <ReceiptRow label="Total de tus productos" value={formatMoney(order.merchant_products, order.currency)} strong />
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -805,7 +813,7 @@ export function OrderDetailAdminPage() {
               ) : (
               <SectionCard title="Cobro">
                 <div style={{ display: 'grid', gap: '8px' }}>
-                  <ReceiptRow label="Productos" value={formatMoney(order.subtotal, order.currency)} />
+                  {isErrand && !order.subtotal ? null : <ReceiptRow label="Productos" value={formatMoney(order.subtotal, order.currency)} />}
                   {discounts > 0 ? (
                     <ReceiptRow
                       label={order.coupon_code ? `Descuento (${order.coupon_code})` : 'Descuento'}
@@ -813,7 +821,7 @@ export function OrderDetailAdminPage() {
                       muted
                     />
                   ) : null}
-                  {order.delivery_fee > 0 ? <ReceiptRow label="Delivery" value={formatMoney(order.delivery_fee, order.currency)} muted /> : null}
+                  {order.delivery_fee > 0 ? <ReceiptRow label={isErrand ? 'Envio del recojo' : 'Delivery'} value={formatMoney(order.delivery_fee, order.currency)} muted /> : null}
                   {order.service_fee > 0 ? <ReceiptRow label="Servicio" value={formatMoney(order.service_fee, order.currency)} muted /> : null}
                   {order.tax_amount > 0 ? <ReceiptRow label="Impuestos" value={formatMoney(order.tax_amount, order.currency)} muted /> : null}
                   {order.tip_amount > 0 ? <ReceiptRow label="Propina" value={formatMoney(order.tip_amount, order.currency)} muted /> : null}
@@ -893,7 +901,7 @@ export function OrderDetailAdminPage() {
             <AdminTimeline
               items={order.history.map((item) => ({
                 id: item.id,
-                title: `${getAdminOrderStatusLabel(item.from_status || 'placed')} -> ${getAdminOrderStatusLabel(item.to_status)}`,
+                title: `${getAdminOrderStatusLabel(item.from_status || 'placed', undefined, null, isErrand)} -> ${getAdminOrderStatusLabel(item.to_status, undefined, null, isErrand)}`,
                 subtitle: `${item.actor_user_label} / ${formatDateTime(item.created_at)}`,
                 body: item.note || undefined,
                 tone: getAdminOrderStatusTone(item.to_status),

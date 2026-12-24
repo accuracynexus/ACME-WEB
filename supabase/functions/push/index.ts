@@ -102,8 +102,33 @@ async function minutos(orderId: string): Promise<number | null> {
   return typeof data?.eta_min === "number" ? Math.round(data.eta_min) : null;
 }
 
+/** Comercio de servicio "ACME Recojos": sus pedidos son encargos, sin local ni comida. */
+const RECOJOS_BRANCH_ID = "00000000-ac3e-4ec0-0000-000000000002";
+
+/** Lo que cambia en un recojo; lo que no esta aqui usa el texto normal. `null`: no se envia. */
+const TEXTO_RECOJO: Record<string, [string, string] | null> = {
+  confirmed: ["Recojo aceptado", "ACME aprobó tu recojo."],
+  ready_for_pickup: ["Buscando repartidor", "Estamos asignando a alguien."],
+  assigned: null, // La oferta aun no se acepta.
+  driver_accepted: ["Va a recoger", "El repartidor va al punto de recojo."],
+  picked_up: ["Paquete recogido", "El repartidor ya tiene tu paquete."],
+  on_the_way: ["En camino a entregar", "Va hacia el punto de entrega."],
+  delivered: ["Paquete entregado", "Cuéntanos cómo te atendió el repartidor."],
+  llego: ["El repartidor llegó", "Está en el punto de entrega y espera 10 minutos."],
+  ultimosMinutos: ["Quedan 2 minutos", "Avisa a quien recibe el paquete."],
+};
+
+async function esRecojo(orderId: string): Promise<boolean> {
+  const { data } = await db.from("orders").select("branch_id").eq("id", orderId).maybeSingle();
+  return data?.branch_id === RECOJOS_BRANCH_ID;
+}
+
 /** Mismos textos que usa la app cuando esta abierta. */
 async function texto(a: Aviso): Promise<[string, string] | null> {
+  if (a.app === "client" && a.kind in TEXTO_RECOJO && await esRecojo(a.order_id)) {
+    return TEXTO_RECOJO[a.kind];
+  }
+
   const conEta = ["confirmed", "preparing", "ready_for_pickup", "assigned",
     "driver_accepted", "picked_up", "on_the_way", "cerca"];
   const eta = conEta.includes(a.kind) ? await minutos(a.order_id) : null;

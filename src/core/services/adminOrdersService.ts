@@ -1,5 +1,6 @@
 import { supabase } from '../../integrations/supabase/client';
 import { gatewayKeyFromBreakdown, paymentGatewayLabel, paymentReference } from '../payments/paymentGateway';
+import { isErrandBranch, writtenAddress } from '../admin/utils/errand';
 import { getMerchantNextStep, MerchantStepKind, normalizeAdminOrderStatus } from '../admin/utils/orderWorkflow';
 import { fetchAcmeDrinksByOrder, merchantProductsAmount } from './acmeDrinksService';
 
@@ -21,6 +22,8 @@ export interface OrderAdminRecord {
   /** Cuando el local lo empaqueto; vacio si todavia no. */
   packed_at: string;
   address_label: string;
+  /** Recojo (encargo): se presenta y avanza distinto. */
+  is_errand: boolean;
   /** Solo en recojos (encargos): de donde se recoge. */
   pickup_address: string;
 }
@@ -63,6 +66,7 @@ export interface OrderAdminDeliveryDetail {
   pickup_reference: string;
   pickup_item: string;
   pickup_contact_name: string;
+  pickup_contact_phone: string;
   pickup_lat: string;
   pickup_lng: string;
 }
@@ -186,6 +190,7 @@ export interface OrderAdminDetail {
   status: string;
   payment_status: string;
   fulfillment_type: string;
+  is_errand: boolean;
   special_instructions: string;
   currency: string;
   subtotal: number;
@@ -614,6 +619,7 @@ export const adminOrdersService = {
         fulfillment_type: stringOrEmpty(row.fulfillment_type) || 'delivery',
         subtotal,
         merchant_products: merchantProductsAmount(subtotal, drinksByOrder.get(String(row.id))),
+        is_errand: isErrandBranch(branchId),
         pickup_address: stringOrEmpty(delivery?.pickup_address),
         total: numberOrZero(row.total),
         customer_label: customerMap.get(stringOrEmpty(row.customer_id)) || stringOrEmpty(delivery?.recipient_name) || 'Cliente',
@@ -621,7 +627,7 @@ export const adminOrdersService = {
         driver_label: driverMap.get(stringOrEmpty(row.current_driver_id)) || '',
         placed_at: stringOrEmpty(row.placed_at),
         packed_at: stringOrEmpty(row.packed_at),
-        address_label: stringOrEmpty(delivery?.address_snapshot) || 'Sin direccion',
+        address_label: writtenAddress(delivery?.address_snapshot) || 'Sin direccion',
       };
     });
 
@@ -763,6 +769,7 @@ export const adminOrdersService = {
           pickup_reference: stringOrEmpty((deliveryResult.data as any).pickup_reference),
           pickup_item: stringOrEmpty((deliveryResult.data as any).pickup_item),
           pickup_contact_name: stringOrEmpty((deliveryResult.data as any).pickup_contact_name),
+          pickup_contact_phone: stringOrEmpty((deliveryResult.data as any).pickup_contact_phone),
           pickup_lat: stringOrEmpty((deliveryResult.data as any).pickup_lat),
           pickup_lng: stringOrEmpty((deliveryResult.data as any).pickup_lng),
         }
@@ -882,6 +889,7 @@ export const adminOrdersService = {
       status: stringOrEmpty(orderRow.status),
       payment_status: stringOrEmpty(orderRow.payment_status),
       fulfillment_type: stringOrEmpty(orderRow.fulfillment_type),
+      is_errand: isErrandBranch(orderRow.branch_id),
       special_instructions: stringOrEmpty(orderRow.special_instructions),
       currency: stringOrEmpty(orderRow.currency) || 'PEN',
       subtotal: numberOrZero(orderRow.subtotal),
@@ -943,18 +951,18 @@ export const adminOrdersService = {
     const leer = (columnas: string) =>
       supabase.from('orders').select(columnas).eq('id', orderId).maybeSingle();
 
-    let current: any = await leer('status, payment_status, packed_at');
+    let current: any = await leer('status, payment_status, branch_id, packed_at');
     // Sin la migracion del empaquetado el local tiene que poder seguir
     // trabajando: se salta ese paso y el pedido va de preparacion a listo.
     const sinEmpaquetado = Boolean(current.error && /packed_at/i.test(current.error.message || ''));
-    if (sinEmpaquetado) current = await leer('status, payment_status');
+    if (sinEmpaquetado) current = await leer('status, payment_status, branch_id');
 
     if (current.error) return { data: null, error: current.error };
     if (!current.data) return { data: null, error: new Error('El pedido ya no existe.') };
 
     const row = current.data as any;
     const marcaEmpaque = sinEmpaquetado ? 'sin-columna' : row.packed_at;
-    const esperado = getMerchantNextStep(String(row.status ?? ''), row.payment_status, marcaEmpaque);
+    const esperado = getMerchantNextStep(String(row.status ?? ''), row.payment_status, marcaEmpaque, true, isErrandBranch(row.branch_id));
     if (!esperado) {
       return { data: null, error: new Error('Este pedido ya no esta en manos del local.') };
     }

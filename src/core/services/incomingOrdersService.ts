@@ -1,5 +1,6 @@
 import { supabase } from '../../integrations/supabase/client';
 import { AcmeDrinkSummary, fetchAcmeDrinksByOrder, firstName, merchantProductsAmount } from './acmeDrinksService';
+import { isErrandBranch, writtenAddress } from '../admin/utils/errand';
 import { gatewayKeyFromBreakdown, paymentGatewayLabel } from '../payments/paymentGateway';
 import { fetchPaymentInfo, type PaymentInfo } from './orderPaymentGatewayService';
 
@@ -29,18 +30,53 @@ export interface IncomingOrder {
   gateway_label: string | null;
   /** Código para buscar el pago en el panel de esa pasarela. */
   payment_reference: string | null;
+  /** Solo en recojos (encargos); null en un pedido normal. */
+  errand: IncomingErrand | null;
+}
+
+export interface IncomingErrand {
+  item: string;
+  pickup_address: string;
+  pickup_contact: string;
+  dropoff_address: string;
+  dropoff_contact: string;
+  total: number;
 }
 
 interface OrderRow {
   id: string;
   order_code: number | null;
   subtotal: number | string | null;
+  total: number | string | null;
+  branch_id: string | null;
   payment_status: string | null;
   created_at: string;
   payment_processing_provider?: string | null;
   gateway?: { key?: string | null } | null;
-  delivery: { recipient_name: string | null } | null;
+  delivery: {
+    recipient_name: string | null;
+    recipient_phone?: string | null;
+    address_snapshot?: string | null;
+    pickup_address?: string | null;
+    pickup_item?: string | null;
+    pickup_contact_name?: string | null;
+    pickup_contact_phone?: string | null;
+  } | null;
   items: { id: string; product_name_snapshot: string | null; quantity: number | null }[] | null;
+}
+
+function mapErrand(row: OrderRow): IncomingErrand {
+  const d = row.delivery;
+  const contact = (name?: string | null, phone?: string | null) => [name, phone].filter(Boolean).join(' · ') || 'Sin datos';
+  return {
+    item: d?.pickup_item || 'Sin descripción',
+    pickup_address: writtenAddress(d?.pickup_address) || 'Sin dirección escrita (ver mapa en la ficha)',
+    pickup_contact: contact(d?.pickup_contact_name, d?.pickup_contact_phone),
+    dropoff_address: writtenAddress(d?.address_snapshot) || 'Sin dirección escrita (ver mapa en la ficha)',
+    // Igual que el resto del aviso: de quien recibe, solo el primer nombre.
+    dropoff_contact: contact(d?.recipient_name ? firstName(d.recipient_name) : null, d?.recipient_phone),
+    total: Number(row.total ?? 0),
+  };
 }
 
 function mapOrder(row: OrderRow, drinks?: AcmeDrinkSummary, payment?: PaymentInfo): IncomingOrder {
@@ -64,6 +100,7 @@ function mapOrder(row: OrderRow, drinks?: AcmeDrinkSummary, payment?: PaymentInf
       orderProvider: row.payment_processing_provider,
     }),
     payment_reference: payment?.reference ?? null,
+    errand: isErrandBranch(row.branch_id) ? mapErrand(row) : null,
   };
 }
 
@@ -79,9 +116,9 @@ export const incomingOrdersService = {
     let query = supabase
       .from('orders')
       .select(
-        `id, order_code, subtotal, payment_status, created_at, payment_processing_provider,
+        `id, order_code, subtotal, total, branch_id, payment_status, created_at, payment_processing_provider,
          gateway:pricing_breakdown->gateway,
-         delivery:order_delivery_details ( recipient_name ),
+         delivery:order_delivery_details ( * ),
          items:order_items ( id, product_name_snapshot, quantity )`
       )
       .eq('status', ESTADO_SIN_ATENDER)

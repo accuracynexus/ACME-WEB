@@ -5,6 +5,7 @@ import { AdminPageFrame, SectionCard, StatusPill } from '../../../../components/
 import { SectionSkeleton } from '../../../../components/shared/Skeleton';
 import { ErrorBanner } from '../../../../components/shared/ErrorBanner';
 import { getPortalActorLabel, getScopeLabel } from '../../../../core/auth/portalAccess';
+import { isErrandBranch } from '../../../../core/admin/utils/errand';
 import { getAdminOrderStatusLabel, getAdminOrderStatusTone } from '../../../../core/admin/utils/orderWorkflow';
 import { AppRoutes } from '../../../../core/constants/routes';
 import { adminBranchOperationsService, BranchTurnOverview } from '../../../../core/services/adminBranchOperationsService';
@@ -133,7 +134,7 @@ export function BranchTurnPage() {
                   id: 'status', 
                   header: 'Estado', 
                   render: (record) => (
-                    <StatusPill label={getAdminOrderStatusLabel(record.status, record.payment_status).toUpperCase()} tone={getAdminOrderStatusTone(record.status, record.payment_status)} />
+                    <StatusPill label={getAdminOrderStatusLabel(record.status, record.payment_status, null, isErrandBranch(portal.currentBranch?.id)).toUpperCase()} tone={getAdminOrderStatusTone(record.status, record.payment_status)} />
                   ) 
                 },
                 { 

@@ -3,9 +3,9 @@ import { StatusPill } from '../../../../components/admin/AdminScaffold';
 import {
   getAdminOrderStatusLabel,
   getAdminOrderStatusTone,
+  getFlowSteps,
   getMerchantFlowIndex,
   isOrderAwaitingPayment,
-  MERCHANT_FLOW_STEPS,
   MerchantStepKind,
   normalizeAdminOrderStatus,
 } from '../../../../core/admin/utils/orderWorkflow';
@@ -19,7 +19,7 @@ import './OrderFlowUi.css';
 // Semaforo: de rojo (recien llegado, hay que atenderlo) a verde (listo).
 const STEP_COLORS = ['#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#22c55e', '#059669'];
 
-/** Icono de cada paso del semaforo, por la key de MERCHANT_FLOW_STEPS. */
+/** Icono de cada paso del semaforo, por la key de getFlowSteps. */
 function StepIcon({ stepKey, size = 14 }: { stepKey: string; size?: number }) {
   const p = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true, style: { flexShrink: 0 } };
   switch (stepKey) {
@@ -31,6 +31,10 @@ function StepIcon({ stepKey, size = 14 }: { stepKey: string; size?: number }) {
       return <svg {...p}><path d="M4 11h16v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" /><path d="M2 11h20" /><path d="M9 4c0 1.5 1 1.5 1 3M14 4c0 1.5 1 1.5 1 3" /></svg>;
     case 'empaquetado': // caja
       return <svg {...p}><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="m3 8 9 5 9-5" /><path d="M12 13v8" /></svg>;
+    case 'buscando': // lupa
+      return <svg {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>;
+    case 'por_recoger': // punto en el mapa
+      return <svg {...p}><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z" /><circle cx="12" cy="10" r="3" /></svg>;
     case 'listo': // bolsa lista
       return <svg {...p}><path d="M6 7h12l1 13H5z" /><path d="M9 7a3 3 0 0 1 6 0" /><path d="m9.5 13.5 2 2 3.5-3.5" /></svg>;
     case 'en_camino': // moto
@@ -45,15 +49,19 @@ export function OrderTrafficLight({
   paymentStatus,
   packedAt,
   size = 'sm',
+  isErrand = false,
 }: {
   status: string;
   paymentStatus: string;
   packedAt?: string | null;
   size?: 'sm' | 'lg';
+  /** Recojo (encargo): semaforo sin cocina ni empaque. */
+  isErrand?: boolean;
 }) {
   const awaiting = isOrderAwaitingPayment(status, paymentStatus);
-  const index = awaiting ? -1 : getMerchantFlowIndex(status, packedAt);
-  const label = getAdminOrderStatusLabel(status, paymentStatus, packedAt);
+  const index = awaiting ? -1 : getMerchantFlowIndex(status, packedAt, isErrand);
+  const label = getAdminOrderStatusLabel(status, paymentStatus, packedAt, isErrand);
+  const steps = getFlowSteps(isErrand);
 
   // Cancelado, sin pagar o ya con el repartidor: no hay paso que marcar.
   if (index < 0) {
@@ -64,7 +72,7 @@ export function OrderTrafficLight({
   return (
     <div className={`order-light ${large ? 'order-light--lg' : ''}`} aria-label={`Estado: ${label}`}>
       <div className="order-light__track">
-        {MERCHANT_FLOW_STEPS.map((step, i) => (
+        {steps.map((step, i) => (
           <span
             key={step.key}
             title={step.label}
@@ -74,8 +82,8 @@ export function OrderTrafficLight({
         ))}
       </div>
       {large ? (
-        <div className="order-light__labels">
-          {MERCHANT_FLOW_STEPS.map((step, i) => (
+        <div className="order-light__labels" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+          {steps.map((step, i) => (
             <span key={step.key} style={{ color: i <= index ? STEP_COLORS[i] : undefined }} className={i === index ? 'is-current' : ''}>
               <StepIcon stepKey={step.key} size={15} />
               {step.label}
@@ -84,7 +92,7 @@ export function OrderTrafficLight({
         </div>
       ) : (
         <span className="order-light__label" style={{ color: STEP_COLORS[index] }}>
-          <StepIcon stepKey={MERCHANT_FLOW_STEPS[index].key} />
+          <StepIcon stepKey={steps[index].key} />
           <b>{label}</b>
         </span>
       )}

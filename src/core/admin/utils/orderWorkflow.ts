@@ -25,6 +25,20 @@ const ORDER_STATUS_META: Record<string, { label: string; tone: AdminOrderStatusT
   failed: { label: 'No completado', tone: 'danger' },
 };
 
+// Un recojo no tiene cocina ni empaque: el admin lo acepta y busca repartidor.
+// Son los mismos estados de la base (los que ya entiende la app del motorizado),
+// solo cambia como se nombran. `preparing` queda por los recojos que ya pasaron
+// por ahi con el flujo de comida.
+const ERRAND_STATUS_LABELS: Record<string, string> = {
+  preparing: 'Recibido',
+  ready_for_pickup: 'Buscando repartidor',
+  // 'assigned' es una oferta que todavia puede vencer o rechazarse.
+  assigned: 'Esperando que acepte',
+  driver_accepted: 'Va a recoger',
+  picked_up: 'Paquete recogido',
+  on_the_way: 'En camino a entregar',
+};
+
 export function normalizeAdminOrderStatus(status: string) {
   const normalized = String(status || '').trim().toLowerCase();
 
@@ -54,9 +68,10 @@ export function isOrderAwaitingPayment(status: string, paymentStatus: string | n
  * marca de tiempo evita tocar el enum, que comparten la app del cliente, la
  * del repartidor y el backend.
  */
-export function getAdminOrderStatusLabel(status: string, paymentStatus?: string | null, packedAt?: string | null) {
+export function getAdminOrderStatusLabel(status: string, paymentStatus?: string | null, packedAt?: string | null, isErrand = false) {
   if (paymentStatus !== undefined && isOrderAwaitingPayment(status, paymentStatus)) return 'Esperando pago';
   const normalized = normalizeAdminOrderStatus(status);
+  if (isErrand && ERRAND_STATUS_LABELS[normalized]) return ERRAND_STATUS_LABELS[normalized];
   if (normalized === 'preparing' && packedAt) return 'Empaquetado';
   return ORDER_STATUS_META[normalized]?.label || normalized || 'Sin estado';
 }
@@ -85,13 +100,33 @@ export const MERCHANT_FLOW_STEPS: Array<{ key: string; label: string }> = [
   { key: 'entregado', label: 'Entregado' },
 ];
 
+export const ERRAND_FLOW_STEPS: Array<{ key: string; label: string }> = [
+  { key: 'nuevo', label: 'Nuevo' },
+  { key: 'recibido', label: 'Recibido' },
+  { key: 'buscando', label: 'Buscando repartidor' },
+  { key: 'por_recoger', label: 'Va a recoger' },
+  { key: 'en_camino', label: 'En camino' },
+  { key: 'entregado', label: 'Entregado' },
+];
+
+export function getFlowSteps(isErrand: boolean) {
+  return isErrand ? ERRAND_FLOW_STEPS : MERCHANT_FLOW_STEPS;
+}
+
 export type MerchantStepKind = 'accept' | 'preparing' | 'packed' | 'ready';
 
-/** -1 si se cancelo o no se completo; si no, el indice en MERCHANT_FLOW_STEPS. */
-export function getMerchantFlowIndex(status: string, packedAt?: string | null) {
+/** -1 si se cancelo o no se completo; si no, el indice en getFlowSteps(isErrand). */
+export function getMerchantFlowIndex(status: string, packedAt?: string | null, isErrand = false) {
   const normalized = normalizeAdminOrderStatus(status);
   if (normalized === 'cancelled' || normalized === 'rejected' || normalized === 'failed') return -1;
   if (SIN_ACEPTAR_STATUSES.has(normalized)) return 0;
+  if (isErrand) {
+    if (normalized === 'confirmed' || normalized === 'preparing') return 1;
+    if (normalized === 'ready_for_pickup' || normalized === 'assigned') return 2;
+    if (normalized === 'driver_accepted') return 3;
+    if (normalized === 'delivered') return 5;
+    return 4;
+  }
   if (normalized === 'confirmed') return 1;
   if (normalized === 'preparing') return packedAt ? 3 : 2;
   if (normalized === 'picked_up' || normalized === 'on_the_way') return 5;
@@ -114,11 +149,14 @@ export function getMerchantNextStep(
   packedAt?: string | null,
   /** false si la base todavia no tiene orders.packed_at: ese paso se salta,
    *  igual que lo hace advanceMerchantStep, para que boton y servidor coincidan. */
-  packingSupported = true
+  packingSupported = true,
+  isErrand = false
 ): { kind: MerchantStepKind; label: string } | null {
   if (paymentStatus !== undefined && isOrderAwaitingPayment(status, paymentStatus)) return null;
   const normalized = normalizeAdminOrderStatus(status);
-  if (SIN_ACEPTAR_STATUSES.has(normalized)) return { kind: 'accept', label: 'Aceptar pedido' };
+  if (SIN_ACEPTAR_STATUSES.has(normalized)) return { kind: 'accept', label: isErrand ? 'Aceptar recojo' : 'Aceptar pedido' };
+  // 'ready' es el estado que ofrece el pedido a los repartidores.
+  if (isErrand) return normalized === 'confirmed' || normalized === 'preparing' ? { kind: 'ready', label: 'Buscar repartidor' } : null;
   if (normalized === 'confirmed') return { kind: 'preparing', label: 'En preparacion' };
   if (normalized === 'preparing') {
     return packedAt || !packingSupported ? { kind: 'ready', label: 'Listo para recojo' } : { kind: 'packed', label: 'Empaquetado' };

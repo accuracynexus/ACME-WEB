@@ -62,6 +62,8 @@ export function IncomingOrderAlert() {
 
   const pedido: IncomingOrder | undefined = orders[0];
   const hay = orders.length > 0;
+  const recojo = pedido?.errand ?? null;
+  const hayRecojo = Boolean(recojo);
 
   // ── Sonido, mientras haya algo sin atender ──────────────────────────────
   useEffect(() => {
@@ -79,14 +81,14 @@ export function IncomingOrderAlert() {
     const t = window.setInterval(() => {
       alterno = !alterno;
       document.title = alterno
-        ? `(${orders.length}) ¡PEDIDO NUEVO!`
+        ? `(${orders.length}) ${hayRecojo ? '¡RECOJO NUEVO!' : '¡PEDIDO NUEVO!'}`
         : original;
     }, PARPADEO_MS);
     return () => {
       window.clearInterval(t);
       document.title = original;
     };
-  }, [hay, orders.length]);
+  }, [hay, orders.length, hayRecojo]);
 
   // Al cambiar de página el aviso vuelve a mostrarse entero: si alguien lo
   // redujo para mirar el pedido y luego se fue a otro lado, no puede quedar
@@ -156,7 +158,7 @@ export function IncomingOrderAlert() {
       <div className="pedido-aviso__caja">
         <div className="pedido-aviso__cabecera">
           <span className="pedido-aviso__pulso" aria-hidden="true" />
-          <span className="pedido-aviso__eyebrow">Pedido nuevo</span>
+          <span className="pedido-aviso__eyebrow">{recojo ? 'Recojo nuevo' : 'Pedido nuevo'}</span>
           {restantes > 0 && (
             <span className="pedido-aviso__cola">
               +{restantes} {restantes === 1 ? 'más esperando' : 'más esperando'}
@@ -169,6 +171,24 @@ export function IncomingOrderAlert() {
         </h2>
         <p className="pedido-aviso__espera">{esperaLegible(pedido.created_at)}</p>
 
+        {recojo ? (
+          <dl className="pedido-aviso__datos">
+            <div>
+              <dt>Qué es</dt>
+              <dd>{recojo.item}</dd>
+            </div>
+            <div>
+              <dt>Recoger en</dt>
+              <dd>{recojo.pickup_address}</dd>
+              <dd>Entrega: {recojo.pickup_contact}</dd>
+            </div>
+            <div>
+              <dt>Llevar a</dt>
+              <dd>{recojo.dropoff_address}</dd>
+              <dd>Recibe: {recojo.dropoff_contact}</dd>
+            </div>
+          </dl>
+        ) : (
         <dl className="pedido-aviso__datos">
           <div>
             <dt>Cliente</dt>
@@ -179,9 +199,10 @@ export function IncomingOrderAlert() {
             <dd>{pedido.items_preview || `${pedido.items_count} en total`}</dd>
           </div>
         </dl>
+        )}
 
         <div className={`pedido-aviso__cobro ${pagado ? 'is-pagado' : 'is-porcobrar'}`}>
-          <span className="pedido-aviso__total">{soles(pedido.subtotal)}</span>
+          <span className="pedido-aviso__total">{soles(recojo ? recojo.total : pedido.subtotal)}</span>
           <span className="pedido-aviso__cobro-txt">
             {pagado ? 'Ya está pagado' : 'Pago pendiente'}
           </span>
@@ -200,9 +221,11 @@ export function IncomingOrderAlert() {
           </p>
         )}
 
-        <p className="pedido-aviso__recordatorio">
-          Abre la ficha del pedido: ahí están las instrucciones del cliente y cómo empacarlo.
-        </p>
+        {!recojo && (
+          <p className="pedido-aviso__recordatorio">
+            Abre la ficha del pedido: ahí están las instrucciones del cliente y cómo empacarlo.
+          </p>
+        )}
 
         {error && <p className="pedido-aviso__error">{error}</p>}
 
@@ -218,7 +241,7 @@ export function IncomingOrderAlert() {
             className="pedido-aviso__btn pedido-aviso__btn--ghost"
             onClick={() => verPedido(pedido)}
           >
-            Ver pedido
+            {recojo ? 'Ver recojo' : 'Ver pedido'}
           </button>
           <button
             type="button"
@@ -226,12 +249,12 @@ export function IncomingOrderAlert() {
             onClick={() => aceptar(pedido)}
             disabled={aceptando === pedido.id}
           >
-            {aceptando === pedido.id ? 'Aceptando…' : 'Aceptar y preparar'}
+            {aceptando === pedido.id ? 'Aceptando…' : recojo ? 'Aceptar recojo' : 'Aceptar y preparar'}
           </button>
         </div>
 
         <p className="pedido-aviso__pie">
-          Este aviso no se cierra solo: se va cuando aceptas el pedido.
+          Este aviso no se cierra solo: se va cuando aceptas el {recojo ? 'recojo' : 'pedido'}.
         </p>
       </div>
     </div>
