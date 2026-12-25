@@ -134,7 +134,7 @@ export function BranchTurnPage() {
                   id: 'status', 
                   header: 'Estado', 
                   render: (record) => (
-                    <StatusPill label={getAdminOrderStatusLabel(record.status, record.payment_status, null, isErrandBranch(portal.currentBranch?.id)).toUpperCase()} tone={getAdminOrderStatusTone(record.status, record.payment_status)} />
+                    <StatusPill label={getAdminOrderStatusLabel(record.status, record.payment_status, null, isErrandBranch(portal.currentBranch?.id), record.heading_to_pickup_at).toUpperCase()} tone={getAdminOrderStatusTone(record.status, record.payment_status)} />
                   ) 
                 },
                 { 

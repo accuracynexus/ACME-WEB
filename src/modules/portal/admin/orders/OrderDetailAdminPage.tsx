@@ -491,7 +491,7 @@ export function OrderDetailAdminPage() {
 
   const normalizedStatus = normalizeAdminOrderStatus(order.status);
   const isErrand = order.is_errand;
-  const statusLabel = getAdminOrderStatusLabel(order.status, order.payment_status, order.packed_at, isErrand);
+  const statusLabel = getAdminOrderStatusLabel(order.status, order.payment_status, order.packed_at, isErrand, order.heading_to_pickup_at);
   const statusTone = getAdminOrderStatusTone(order.status, order.payment_status);
   const paymentMeta = getPaymentStatusMeta(order.payment_status);
   const latestCancellation = order.cancellations[0];
@@ -529,6 +529,7 @@ export function OrderDetailAdminPage() {
           : { tone: 'warning', title: 'Buscando repartidor', body: canAssignDriver ? 'Si tarda, asigna uno a mano.' : 'No hace falta hacer nada.' };
       }
       if (normalizedStatus === 'assigned') return { tone: 'info', title: 'Esperando que acepte', body: `Se le ofrecio el recojo a ${order.current_driver_label || 'un repartidor'}. Si no acepta, se vuelve a buscar.` };
+      if (normalizedStatus === 'driver_accepted' && !order.heading_to_pickup_at) return { tone: 'info', title: 'Repartidor asignado', body: `${repartidor} acepto el recojo y todavia no sale a recoger.` };
       if (normalizedStatus === 'driver_accepted') return { tone: 'info', title: 'El repartidor va a recoger', body: `${repartidor} va al punto de recojo.` };
       if (normalizedStatus === 'picked_up' || normalizedStatus === 'on_the_way') return { tone: 'info', title: 'Paquete en camino', body: 'El repartidor lo lleva al punto de entrega. No hace falta hacer nada.' };
       if (normalizedStatus === 'delivered') return { tone: 'success', title: 'Recojo entregado', body: order.delivered_at ? `Entregado el ${formatDateTime(order.delivered_at)}.` : 'El paquete se entrego.' };
@@ -621,7 +622,7 @@ export function OrderDetailAdminPage() {
         tone={nextStep.tone}
         title={nextStep.title}
         body={nextStep.body}
-        progress={<OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} size="lg" isErrand={isErrand} />}
+        progress={<OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} size="lg" isErrand={isErrand} headingToPickupAt={order.heading_to_pickup_at} />}
         actions={
           pasoLocal || canAssignDriver || canCancel ? (
             <>

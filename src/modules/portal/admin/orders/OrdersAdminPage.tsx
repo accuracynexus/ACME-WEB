@@ -216,7 +216,7 @@ export function OrdersAdminPage() {
               {
                 id: 'status',
                 header: 'Estado',
-                render: (order) => <OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} isErrand={order.is_errand} />,
+                render: (order) => <OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} isErrand={order.is_errand} headingToPickupAt={order.heading_to_pickup_at} />,
               },
               // La tienda ve solo lo de sus productos; el delivery y los
               // cargos de servicio son de ACME y no le corresponden.

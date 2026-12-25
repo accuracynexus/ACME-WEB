@@ -50,6 +50,7 @@ export function OrderTrafficLight({
   packedAt,
   size = 'sm',
   isErrand = false,
+  headingToPickupAt,
 }: {
   status: string;
   paymentStatus: string;
@@ -57,11 +58,13 @@ export function OrderTrafficLight({
   size?: 'sm' | 'lg';
   /** Recojo (encargo): semaforo sin cocina ni empaque. */
   isErrand?: boolean;
+  /** Recojo: cuando el repartidor salio a recoger. */
+  headingToPickupAt?: string | null;
 }) {
   const awaiting = isOrderAwaitingPayment(status, paymentStatus);
   const index = awaiting ? -1 : getMerchantFlowIndex(status, packedAt, isErrand);
-  const label = getAdminOrderStatusLabel(status, paymentStatus, packedAt, isErrand);
-  const steps = getFlowSteps(isErrand);
+  const label = getAdminOrderStatusLabel(status, paymentStatus, packedAt, isErrand, headingToPickupAt);
+  const steps = getFlowSteps(isErrand, headingToPickupAt);
 
   // Cancelado, sin pagar o ya con el repartidor: no hay paso que marcar.
   if (index < 0) {

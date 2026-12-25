@@ -34,6 +34,7 @@ const POSE: Record<string, string> = {
   ready_for_pickup: "paquete",
   assigned: "moto",
   driver_accepted: "moto",
+  va_a_recoger: "moto",
   picked_up: "recibiendo",
   on_the_way: "moto",
   cerca: "saludando",
@@ -110,7 +111,8 @@ const TEXTO_RECOJO: Record<string, [string, string] | null> = {
   confirmed: ["Recojo aceptado", "ACME aprobó tu recojo."],
   ready_for_pickup: ["Buscando repartidor", "Estamos asignando a alguien."],
   assigned: null, // La oferta aun no se acepta.
-  driver_accepted: ["Va a recoger", "El repartidor va al punto de recojo."],
+  driver_accepted: ["Repartidor asignado", "Pronto saldrá a recoger tu paquete."],
+  va_a_recoger: ["Va a recoger tu paquete", "El repartidor va en camino al punto de recojo."],
   picked_up: ["Paquete recogido", "El repartidor ya tiene tu paquete."],
   on_the_way: ["En camino a entregar", "Va hacia el punto de entrega."],
   delivered: ["Paquete entregado", "Cuéntanos cómo te atendió el repartidor."],
@@ -127,6 +129,9 @@ async function esRecojo(orderId: string): Promise<boolean> {
 async function texto(a: Aviso): Promise<[string, string] | null> {
   if (a.app === "client" && a.kind in TEXTO_RECOJO && await esRecojo(a.order_id)) {
     return TEXTO_RECOJO[a.kind];
+  }
+  if (a.kind === "oferta" && await esRecojo(a.order_id)) {
+    return ["🛵 Nuevo recojo", `Recojo #${a.order_code}`];
   }
 
   const conEta = ["confirmed", "preparing", "ready_for_pickup", "assigned",
@@ -184,7 +189,9 @@ async function texto(a: Aviso): Promise<[string, string] | null> {
 /** Debe coincidir con el `tag` de la notificacion local: asi no salen dobles. */
 function etiqueta(a: Aviso): string {
   if (a.app === "driver") return `${a.kind}:#${a.order_code}`;
-  return `${a.order_id}:${a.kind === "sin_pago" ? "cancelled" : a.kind}`;
+  // Salir a recoger no cambia el estado: la app avisa con el tag de `driver_accepted`.
+  const clase = a.kind === "sin_pago" ? "cancelled" : a.kind === "va_a_recoger" ? "driver_accepted" : a.kind;
+  return `${a.order_id}:${clase}`;
 }
 
 async function enviar(a: Aviso): Promise<void> {

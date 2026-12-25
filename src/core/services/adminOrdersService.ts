@@ -24,6 +24,8 @@ export interface OrderAdminRecord {
   address_label: string;
   /** Recojo (encargo): se presenta y avanza distinto. */
   is_errand: boolean;
+  /** Recojo: cuando el repartidor salio a recoger; vacio si todavia no. */
+  heading_to_pickup_at: string;
   /** Solo en recojos (encargos): de donde se recoge. */
   pickup_address: string;
 }
@@ -191,6 +193,7 @@ export interface OrderAdminDetail {
   payment_status: string;
   fulfillment_type: string;
   is_errand: boolean;
+  heading_to_pickup_at: string;
   special_instructions: string;
   currency: string;
   subtotal: number;
@@ -557,7 +560,7 @@ export const adminOrdersService = {
   },
 
   fetchOrders: async (branchId: string) => {
-    const COLUMNAS = 'id, order_code, status, payment_status, fulfillment_type, subtotal, total, placed_at, packed_at, customer_id, payment_method_id, current_driver_id';
+    const COLUMNAS = 'id, order_code, status, payment_status, fulfillment_type, subtotal, total, placed_at, packed_at, customer_id, payment_method_id, current_driver_id, heading_to_pickup_at';
 
     const traer = (columnas: string) =>
       supabase
@@ -620,6 +623,7 @@ export const adminOrdersService = {
         subtotal,
         merchant_products: merchantProductsAmount(subtotal, drinksByOrder.get(String(row.id))),
         is_errand: isErrandBranch(branchId),
+        heading_to_pickup_at: stringOrEmpty(row.heading_to_pickup_at),
         pickup_address: stringOrEmpty(delivery?.pickup_address),
         total: numberOrZero(row.total),
         customer_label: customerMap.get(stringOrEmpty(row.customer_id)) || stringOrEmpty(delivery?.recipient_name) || 'Cliente',
@@ -890,6 +894,7 @@ export const adminOrdersService = {
       payment_status: stringOrEmpty(orderRow.payment_status),
       fulfillment_type: stringOrEmpty(orderRow.fulfillment_type),
       is_errand: isErrandBranch(orderRow.branch_id),
+      heading_to_pickup_at: stringOrEmpty(orderRow.heading_to_pickup_at),
       special_instructions: stringOrEmpty(orderRow.special_instructions),
       currency: stringOrEmpty(orderRow.currency) || 'PEN',
       subtotal: numberOrZero(orderRow.subtotal),

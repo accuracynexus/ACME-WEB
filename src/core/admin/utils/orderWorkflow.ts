@@ -34,7 +34,8 @@ const ERRAND_STATUS_LABELS: Record<string, string> = {
   ready_for_pickup: 'Buscando repartidor',
   // 'assigned' es una oferta que todavia puede vencer o rechazarse.
   assigned: 'Esperando que acepte',
-  driver_accepted: 'Va a recoger',
+  // Con heading_to_pickup_at pasa a "Va a recoger" (ver getAdminOrderStatusLabel).
+  driver_accepted: 'Repartidor asignado',
   picked_up: 'Paquete recogido',
   on_the_way: 'En camino a entregar',
 };
@@ -68,9 +69,10 @@ export function isOrderAwaitingPayment(status: string, paymentStatus: string | n
  * marca de tiempo evita tocar el enum, que comparten la app del cliente, la
  * del repartidor y el backend.
  */
-export function getAdminOrderStatusLabel(status: string, paymentStatus?: string | null, packedAt?: string | null, isErrand = false) {
+export function getAdminOrderStatusLabel(status: string, paymentStatus?: string | null, packedAt?: string | null, isErrand = false, headingToPickupAt?: string | null) {
   if (paymentStatus !== undefined && isOrderAwaitingPayment(status, paymentStatus)) return 'Esperando pago';
   const normalized = normalizeAdminOrderStatus(status);
+  if (isErrand && normalized === 'driver_accepted' && headingToPickupAt) return 'Va a recoger';
   if (isErrand && ERRAND_STATUS_LABELS[normalized]) return ERRAND_STATUS_LABELS[normalized];
   if (normalized === 'preparing' && packedAt) return 'Empaquetado';
   return ORDER_STATUS_META[normalized]?.label || normalized || 'Sin estado';
@@ -109,8 +111,11 @@ export const ERRAND_FLOW_STEPS: Array<{ key: string; label: string }> = [
   { key: 'entregado', label: 'Entregado' },
 ];
 
-export function getFlowSteps(isErrand: boolean) {
-  return isErrand ? ERRAND_FLOW_STEPS : MERCHANT_FLOW_STEPS;
+export function getFlowSteps(isErrand: boolean, headingToPickupAt?: string | null) {
+  if (!isErrand) return MERCHANT_FLOW_STEPS;
+  if (headingToPickupAt) return ERRAND_FLOW_STEPS;
+  // Acepto el recojo pero todavia no salio.
+  return ERRAND_FLOW_STEPS.map((step) => (step.key === 'por_recoger' ? { ...step, label: 'Repartidor asignado' } : step));
 }
 
 export type MerchantStepKind = 'accept' | 'preparing' | 'packed' | 'ready';
