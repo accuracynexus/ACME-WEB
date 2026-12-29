@@ -2812,16 +2812,16 @@ export function CartPage() {
                       </div>
                     )}
 
+                    {/* Con las compras pausadas el boton Pagar no se muestra. */}
+                    {!pagosPausados && (
                     <button
                       id="btn-checkout"
                       type="button"
                       className={`cart-pay-btn${payMethod === 'yape_directo' ? ' cart-pay-btn--yape' : ''}`}
-                      disabled={!canCheckout || submitting || Boolean(pagosPausados)}
+                      disabled={!canCheckout || submitting}
                       onClick={() => handleCheckout(payMethod)}
                     >
-                      {pagosPausados
-                        ? <>Pagos pausados temporalmente</>
-                        : submitting
+                      {submitting
                         ? <><SpinnerIcon />Procesando...</>
                         : payMethod === 'yape_directo'
                           ? <><ZapIcon />Pagar con Yape directo</>
@@ -2829,6 +2829,7 @@ export function CartPage() {
                           ? <><LockIcon size={18} />Pagar con Culqi</>
                           : <><LockIcon size={18} />Pagar con tarjeta</>}
                     </button>
+                    )}
 
                     <div className="cart-trust">
                       <span className="cart-trust__item"><ShieldIcon /> Pago seguro</span>

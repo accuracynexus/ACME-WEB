@@ -10,6 +10,8 @@ import { HomePage } from '../../modules/public/home/HomePage';
 import { AboutPage } from '../../modules/public/about/AboutPage';
 import { MarketplacePage } from '../../modules/public/marketplace/MarketplacePage';
 import { CartPage } from '../../modules/public/cart/CartPage';
+import { ComprasPausadasPage } from '../../modules/public/marketplace/ComprasPausadasPage';
+import { COMPRAS_WEB_PAUSADAS } from '../../core/config/comprasWeb';
 import { AccountPage } from '../../modules/public/account/AccountPage';
 import { BusinessPage } from '../../modules/public/business/BusinessPage';
 import { BetasPage } from '../../modules/public/betas/BetasPage';
@@ -82,8 +84,8 @@ export function AppRouter() {
         <Route index element={<HomePage />} />
         <Route path="conoce-acme" element={<Navigate to="/" replace />} />
         <Route path="como-funciona" element={<AboutPage />} />
-        <Route path="pedir" element={<MarketplacePage />} />
-        <Route path="carrito" element={<CartPage />} />
+        <Route path="pedir" element={COMPRAS_WEB_PAUSADAS ? <ComprasPausadasPage /> : <MarketplacePage />} />
+        <Route path="carrito" element={COMPRAS_WEB_PAUSADAS ? <ComprasPausadasPage /> : <CartPage />} />
         <Route path="mi-cuenta" element={<AccountPage />} />
         <Route path="mis-pedidos" element={<MyOrdersPage />} />
         <Route path="pedido/:orderId" element={<OrderConfirmationPage />} />
