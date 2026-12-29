@@ -116,7 +116,7 @@ export function SystemAdminPage() {
       setError(result.error.message);
       return;
     }
-    setSuccessMessage(pagos.pausado ? 'Pagos reactivados: los clientes ya pueden pagar.' : 'Pagos pausados: nadie puede pagar hasta que los reactives.');
+    setSuccessMessage(pagos.pausado ? 'Botón Pagar visible otra vez en la web.' : 'Botón Pagar oculto en la web (la app sigue normal).');
     await loadData();
   };
 
@@ -203,8 +203,8 @@ export function SystemAdminPage() {
           </div>
 
           <SectionCard
-            title="Botón Pagar (web y app)"
-            description="Pausa o reactiva las compras. Con los pagos pausados el cliente ve “Pagos pausados temporalmente” y no puede crear pedidos. El cambio se aplica en menos de un minuto."
+            title="Botón Pagar de la web"
+            description="Oculta o muestra el botón Pagar en acmepedidos.com. La app del celular no se pausa. El cambio se aplica en menos de un minuto."
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
               <div>
@@ -212,7 +212,7 @@ export function SystemAdminPage() {
                   {pagos.pausado ? 'Pagos PAUSADOS' : 'Pagos ACTIVOS'}
                 </strong>
                 <div style={{ color: 'var(--acme-text-faint)', fontSize: '12px' }}>
-                  {pagos.pausado ? 'Nadie puede pagar ni hacer pedidos ahora.' : 'Los clientes pueden pagar normalmente.'}
+                  {pagos.pausado ? 'En la web no aparece el botón Pagar. La app funciona normal.' : 'Los clientes pueden pagar normalmente.'}
                 </div>
               </div>
               <button
