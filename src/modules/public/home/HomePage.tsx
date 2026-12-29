@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { COMPRAS_WEB_PAUSADAS } from '../../../core/config/comprasWeb';
 import { AppRoutes } from '../../../core/constants/routes';
 import { publicMarketplaceService, type PublicBrandLogo } from '../../../core/services/publicMarketplaceService';
 import mochilaImg from '../../../images/mochila-acme.png';
@@ -556,6 +557,7 @@ export function HomePage() {
             seguimiento en tiempo real, y tus negocios favoritos en un solo lugar.
           </p>
           <div className="acme-hero-ctas">
+            {!COMPRAS_WEB_PAUSADAS && (
             <Link
               to={AppRoutes.public.marketplace}
               className="acme-btn-primary acme-btn-hero-primary"
@@ -569,6 +571,7 @@ export function HomePage() {
             >
               Ordenar ahora
             </Link>
+            )}
             <Link
               to={AppRoutes.public.businesses}
               className="acme-btn-secondary acme-btn-hero-secondary"

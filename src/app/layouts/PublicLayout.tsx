@@ -1,6 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AppRoutes } from '../../core/constants/routes';
+import { COMPRAS_WEB_PAUSADAS } from '../../core/config/comprasWeb';
 import { BusinessInfo } from '../../core/constants/business';
 import headerLogo from '../../images/logo/acme-pedidos-purple.png';
 import footerLogo from '../../images/logo/acme-pedidos-white.png';
@@ -55,6 +56,11 @@ const NAV_ITEMS: Array<{ label: string; route: string; icon: ReactNode }> = [
     icon: <NavIcon><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5Z" /><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" /></NavIcon>,
   },
 ];
+
+// Con las compras web pausadas no se muestra "Pide ahora" en el menu.
+const NAV_VISIBLE = COMPRAS_WEB_PAUSADAS
+  ? NAV_ITEMS.filter((item) => item.route !== AppRoutes.public.marketplace)
+  : NAV_ITEMS;
 
 const PORTAL_ICON = <NavIcon><path d="M3 21h18" /><path d="M5 21V7l7-4 7 4v14" /><path d="M9 21v-5h6v5" /><path d="M9 10h.01M15 10h.01" /></NavIcon>;
 
@@ -575,7 +581,7 @@ export function PublicLayout() {
         </Link>
 
         <nav className="public-header-nav" style={{ display: 'flex', gap: '6px', alignItems: 'center', minWidth: 0, flex: 1 }}>
-          {NAV_ITEMS.map((item) => (
+          {NAV_VISIBLE.map((item) => (
             <Link key={item.route} to={item.route} className={`acme-nav-link${isActive(location.pathname, item.route) ? ' active' : ''}`}>
               {item.icon}
               {item.label}
@@ -584,6 +590,7 @@ export function PublicLayout() {
         </nav>
 
         <div className="public-header-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center', flexShrink: 0 }}>
+          {!COMPRAS_WEB_PAUSADAS && (
           <Link
             to={AppRoutes.public.cart}
             className={`acme-nav-link acme-cart-link${isActive(location.pathname, AppRoutes.public.cart) ? ' active' : ''}`}
@@ -597,6 +604,7 @@ export function PublicLayout() {
             </svg>
             {publicStore.cartCount > 0 ? <span className="acme-cart-badge">{publicStore.cartCount}</span> : null}
           </Link>
+          )}
 
           <Link to={AppRoutes.public.account} className={`acme-nav-link${isActive(location.pathname, AppRoutes.public.account) ? ' active' : ''}`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -628,7 +636,7 @@ export function PublicLayout() {
           <button className="acme-mobile-drawer-close" onClick={() => setIsMenuOpen(false)} aria-label="Cerrar menú">✕</button>
         </div>
         <div className="acme-mobile-drawer-content">
-          {NAV_ITEMS.map((item) => (
+          {NAV_VISIBLE.map((item) => (
             <Link key={item.route} to={item.route} className={`acme-mobile-nav-link${isActive(location.pathname, item.route) ? ' active' : ''}`}>
               {item.icon}
               {item.label}
@@ -756,7 +764,7 @@ export function PublicLayout() {
               <div className={`acme-footer-links${openFooterSec['explora'] ? ' is-open' : ''}`}>
                 <Link to={AppRoutes.public.home} className="acme-footer-link">Inicio</Link>
                 <Link to={AppRoutes.public.howItWorks} className="acme-footer-link">Como funciona</Link>
-                <Link to={AppRoutes.public.marketplace} className="acme-footer-link">Pide ahora</Link>
+                {!COMPRAS_WEB_PAUSADAS && <Link to={AppRoutes.public.marketplace} className="acme-footer-link">Pide ahora</Link>}
                 <Link to={AppRoutes.public.businesses} className="acme-footer-link">Para negocios</Link>
               </div>
             </div>
@@ -775,7 +783,7 @@ export function PublicLayout() {
               <div className={`acme-footer-links${openFooterSec['accesos'] ? ' is-open' : ''}`}>
                 <Link to={AppRoutes.public.hazteDriver} className="acme-footer-link">HAZTE DRIVER</Link>
                 <Link to={AppRoutes.public.contact} className="acme-footer-link">Contacto</Link>
-                <Link to={AppRoutes.public.cart} className="acme-footer-link">Carrito</Link>
+                {!COMPRAS_WEB_PAUSADAS && <Link to={AppRoutes.public.cart} className="acme-footer-link">Carrito</Link>}
                 <Link to={AppRoutes.public.account} className="acme-footer-link">Mi cuenta</Link>
                 <Link to={AppRoutes.public.portalLogin} className="acme-footer-link">Portal para locales</Link>
               </div>
