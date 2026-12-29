@@ -190,7 +190,8 @@ export function resolvePortalPermissions(params: {
       canViewStaff: true,
       canViewCustomers: true,
       canManagePayments: true,
-      canManagePromotions: true,
+      // Las publica ACME: la tienda las pide con "Solicitar promocion".
+      canManagePromotions: hasPlatformControl,
       canManageSettlements: true,
       canManageMessages: true,
     };
@@ -264,6 +265,9 @@ export function canAccessAdminModule(moduleId: AdminModuleId, permissions: Porta
       return permissions.canManagePayments;
     // Nombres y montos de quien yapeo: solo plataforma.
     case 'yape':
+      return permissions.canAccessPlatform;
+    // Cobros: lo que se le cobra al cliente, solo plataforma.
+    case 'pricing':
       return permissions.canAccessPlatform;
     // Boletas de ACME ante SUNAT: datos de clientes y de la empresa, solo plataforma.
     case 'boletas':

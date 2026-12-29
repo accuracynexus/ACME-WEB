@@ -298,6 +298,9 @@ p { margin: 0; }
   display: flex;
   flex-direction: column;
   gap: 3px;
+  /* Se anulan las reglas globales para que manden las ::-webkit de abajo. */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
 }
 
 .portal-sidebar__nav-label {
@@ -3333,3 +3336,86 @@ p { margin: 0; }
   .yape-vivo i, .yape-receptor i { animation: none; }
   .yape-proporcion span { transition: none; }
 }
+
+/* Formularios compactos (AdminPageFrame compact): menos alto por tarjeta y campo. */
+.admin-compact .section-card { padding: 16px 20px; gap: 12px; }
+.admin-compact label { gap: 4px !important; }
+/* !important: los campos traen su tamano en linea. */
+.admin-compact input:not([type='checkbox']),
+.admin-compact select { min-height: 38px !important; padding-top: 7px !important; padding-bottom: 7px !important; }
+
+/* Cabecera unica: los selectores de capa viven dentro de .portal-header. */
+.portal-header .portal-context-bar { height: auto; padding: 0; border: 0; background: none; min-width: 0; }
+.portal-header__search { min-width: 0; margin: 0 8px; }
+.portal-content { padding-top: 16px; }
+.portal-header .portal-context-select { min-width: 140px; }
+
+@media (max-width: 1280px) {
+  .portal-header .portal-user-btn__info { display: none; }
+}
+
+@media (max-width: 768px) {
+  .portal-header { height: auto; min-height: var(--portal-header-height); }
+  .portal-header__container { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; row-gap: 6px; }
+  .portal-header__left { flex: 1 1 0; }
+}
+
+/* Pestanas de las pantallas de administracion: control segmentado. */
+.admin-tabs { display: flex; gap: 4px; width: fit-content; max-width: 100%; overflow-x: auto; padding: 4px; background: var(--acme-surface); border: 1px solid var(--acme-border); border-radius: 14px; box-shadow: var(--acme-shadow-sm); }
+.admin-tabs__tab { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 8px 16px; border: 0; border-radius: 10px; background: transparent; color: var(--acme-text-muted); font-size: 13px; font-weight: 700; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.admin-tabs__tab:hover { background: var(--acme-surface-muted); color: var(--acme-text); }
+.admin-tabs__tab--active, .admin-tabs__tab--active:hover { background: var(--acme-purple); color: #fff; }
+.admin-tabs__tab:focus-visible { outline: 2px solid var(--acme-purple); outline-offset: 1px; }
+.admin-tabs__badge { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--acme-surface-muted); color: var(--acme-text-muted); font-size: 11px; text-align: center; }
+.admin-tabs__tab--active .admin-tabs__badge { background: rgba(255, 255, 255, 0.22); color: #fff; }
+
+@media (max-width: 768px) {
+  .portal-content { min-width: 0; }
+  .portal-header__left { flex-wrap: wrap; row-gap: 6px; }
+  .portal-header__left > .portal-context-bar { flex: 1 1 100%; order: 2; }
+}
+
+@media (max-width: 480px) {
+  .admin-tabs__tab { padding: 8px 10px; gap: 6px; }
+}
+
+@media (max-width: 560px) {
+  .admin-tabs[role="radiogroup"] { width: 100%; }
+  .admin-tabs[role="radiogroup"] .admin-tabs__tab { flex: 1 1 0; justify-content: center; padding: 8px 4px; gap: 4px; }
+}
+
+/* Scroll morado del menu lateral. Solo aparece si el menu no entra. */
+.portal-sidebar__nav::-webkit-scrollbar { width: 5px; }
+.portal-sidebar__nav::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.04); border-radius: 99px; }
+.portal-sidebar__nav::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #a855f7, #6d28d9); border-radius: 99px; }
+.portal-sidebar__nav::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #c084fc, #7c3aed); }
+@supports not selector(::-webkit-scrollbar) {
+  .portal-sidebar__nav { scrollbar-width: thin; scrollbar-color: #8b5cf6 transparent; }
+}
+
+/* Resumen: atencion de cada sucursal en una sola franja. */
+.attention-row { --tone: var(--acme-green); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 14px; background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 9%, var(--acme-surface)), var(--acme-surface) 55%); border: 1px solid var(--acme-border); border-left: 4px solid var(--tone); border-radius: 14px; box-shadow: var(--acme-shadow-sm); }
+.attention-row--paused { --tone: var(--acme-orange); }
+.attention-row--closed { --tone: var(--acme-red); }
+.attention-row__main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.attention-row__dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 20%, transparent); }
+.attention-row__text { flex: 1 1 180px; min-width: 0; display: grid; }
+.attention-row__text span { font-size: 12px; color: var(--acme-text-muted); }
+
+/* Resumen: indicadores compactos. */
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.metric-tile { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--acme-surface); border: 1px solid var(--acme-border); border-radius: 14px; box-shadow: var(--acme-shadow-sm); color: var(--acme-text); }
+.metric-tile__icon { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; background: var(--acme-purple-light); color: var(--acme-purple); }
+.metric-tile__text { display: grid; flex: 1; min-width: 0; }
+.metric-tile__text strong { font-size: 22px; line-height: 1.1; letter-spacing: -0.02em; }
+.metric-tile__text span { font-size: 12px; font-weight: 600; color: var(--acme-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metric-tile > svg { color: var(--acme-text-faint); flex-shrink: 0; }
+.metric-tile--link { transition: border-color 0.15s ease, transform 0.15s ease; }
+.metric-tile--link:hover { border-color: rgba(77, 20, 140, 0.4); transform: translateY(-1px); }
+
+/* ── Bono de repartidores ── */
+.bonus-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--acme-surface, #fff); border: 1px solid var(--acme-border, #e5e7eb); }
+.bonus-card.is-on { border-color: #f97316; background: #fff7ed; color: #7c2d12; }
+.bonus-card__text { flex: 1; min-width: 220px; display: grid; }
+.bonus-card__text span { font-size: 0.85rem; opacity: 0.75; }
+.bonus-card select { border: 1px solid var(--acme-border, #e5e7eb); border-radius: 10px; padding: 7px 10px; font: inherit; background: #fff; color: #0f172a; }

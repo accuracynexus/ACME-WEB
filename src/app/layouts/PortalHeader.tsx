@@ -1,4 +1,4 @@
-import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useContext, useMemo, useState, useRef, useEffect } from 'react';
+import { FormEvent, ReactNode, KeyboardEvent as ReactKeyboardEvent, useContext, useMemo, useState, useRef, useEffect } from 'react';
 import { toast } from '../../core/utils/toast';
 import { PortalContext } from '../../modules/auth/session/PortalContext';
 import { getAdminModuleByPath, getEnabledAdminModules } from '../../core/admin/registry/moduleRegistry';
@@ -7,13 +7,15 @@ import { AdminModalForm } from '../../components/admin/AdminModalForm';
 import { FieldGroup } from '../../components/admin/AdminFields';
 import { FormStatusBar } from '../../components/admin/AdminScaffold';
 import { TextField } from '../../components/ui/TextField';
-import { getPortalActorLabel, getScopeLabel } from '../../core/auth/portalAccess';
+import { canAccessAdminModule, getPortalActorLabel, getScopeLabel } from '../../core/auth/portalAccess';
 import { authService } from '../../core/services/authService';
 import { useLogout } from '../../core/auth/useLogout';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 interface PortalHeaderProps {
   onMenuClick: () => void;
+  /** Selectores de capa / negocio / sucursal. Sin ellos se muestra el modulo. */
+  selectors?: ReactNode;
 }
 
 function isTypingTarget(target: EventTarget | null) {
@@ -23,7 +25,7 @@ function isTypingTarget(target: EventTarget | null) {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable;
 }
 
-export function PortalHeader({ onMenuClick }: PortalHeaderProps) {
+export function PortalHeader({ onMenuClick, selectors }: PortalHeaderProps) {
   const portal = useContext(PortalContext);
   const location = useLocation();
   const navigate = useNavigate();
@@ -52,8 +54,8 @@ export function PortalHeader({ onMenuClick }: PortalHeaderProps) {
         scopeType: portal.currentScopeType,
         hasMerchant: !!portal.currentMerchant,
         hasBranch: !!portal.currentBranch,
-      }),
-    [portal.currentScopeType, portal.currentMerchant, portal.currentBranch]
+      }).filter((module) => canAccessAdminModule(module.id, portal.permissions)),
+    [portal.currentScopeType, portal.currentMerchant, portal.currentBranch, portal.permissions]
   );
 
   const searchResults = useMemo(() => {
@@ -201,10 +203,12 @@ export function PortalHeader({ onMenuClick }: PortalHeaderProps) {
               </svg>
             </button>
 
-            <div>
-              <div className="portal-header__breadcrumb">Portal</div>
-              <h1 className="portal-header__title">{title}</h1>
-            </div>
+            {selectors ?? (
+              <div>
+                <div className="portal-header__breadcrumb">Portal</div>
+                <h1 className="portal-header__title">{title}</h1>
+              </div>
+            )}
           </div>
 
           {/* Center: Search */}

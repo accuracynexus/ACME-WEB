@@ -7,6 +7,7 @@ import { AppRoutes } from '../../core/constants/routes';
 import { PortalContext } from '../../modules/auth/session/PortalContext';
 import { PortalSidebar } from './PortalSidebar';
 import { PortalHeader } from './PortalHeader';
+import { ChatNotifier } from '../../modules/portal/admin/messages/ChatNotifier';
 import { IncomingOrderAlert } from '../../modules/portal/orders/IncomingOrderAlert';
 import { PromoOfferProvider } from '../../modules/portal/promo-offer/PromoOfferProvider';
 import { PortalErrorBoundary } from '../../components/shared/PortalErrorBoundary';
@@ -83,11 +84,10 @@ export function PortalLayout() {
 
       {/* Main area */}
       <div className="portal-main-area">
-        {/* Top header */}
-        <PortalHeader onMenuClick={toggleSidebar} />
-
-        {/* Context bar: scope / merchant / branch selectors */}
-        {hasContextBar && (
+        {/* Top header, con los selectores de capa / negocio / sucursal */}
+        <PortalHeader
+          onMenuClick={toggleSidebar}
+          selectors={hasContextBar ? (
           <div className="portal-context-bar">
             {portal.availableScopeTypes.length > 1 && (
               <div className="portal-context-bar__scope-pills">
@@ -138,7 +138,8 @@ export function PortalLayout() {
               </select>
             )}
           </div>
-        )}
+          ) : null}
+        />
 
         {/* Scrollable content area */}
         <div className="portal-scroll-area">
@@ -171,6 +172,7 @@ export function PortalLayout() {
       {/* Va al final y por encima de todo: el local tiene que ver el pedido
           esté en el módulo que esté. */}
       <IncomingOrderAlert />
+      <ChatNotifier />
     </div>
     </PromoOfferProvider>
   );

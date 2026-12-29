@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { User } from '@supabase/supabase-js';
+import { NO_MARKUP, type CatalogMarkup } from '../../../core/services/catalogMarkup';
 import { CustomerRegistrationPayload, CustomerProfileLite, PublicCartModifierSelection } from '../../../core/services/publicCustomerService';
 
 // Un pedido puede juntar productos de hasta este número de locales; el envío
@@ -20,6 +21,8 @@ export interface PublicCartItem {
   quantity: number;
   notes: string;
   modifiers: PublicCartModifierSelection[];
+  /** Bebidas ACME: sin condicion sobre el precio. */
+  exempt?: boolean;
 }
 
 export interface PublicStoreContextState {
@@ -30,6 +33,9 @@ export interface PublicStoreContextState {
   cartItems: PublicCartItem[];
   cartCount: number;
   cartSubtotal: number;
+  markup: CatalogMarkup;
+  /** Total de una linea del carrito con la condicion incluida. */
+  cartLineTotal: (item: PublicCartItem) => number;
   signInCustomer: (email: string, password: string) => Promise<any>;
   signUpCustomer: (payload: CustomerRegistrationPayload) => Promise<any>;
   signOutCustomer: () => Promise<{ error: Error | null }>;
@@ -50,6 +56,8 @@ export const PublicStoreContext = createContext<PublicStoreContextState>({
   cartItems: [],
   cartCount: 0,
   cartSubtotal: 0,
+  markup: NO_MARKUP,
+  cartLineTotal: () => 0,
   signInCustomer: async () => ({ error: new Error('PublicStoreProvider no cargado') }),
   signUpCustomer: async () => ({ error: new Error('PublicStoreProvider no cargado') }),
   signOutCustomer: async () => ({ error: new Error('PublicStoreProvider no cargado') }),

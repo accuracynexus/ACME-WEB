@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppRoutes } from '../../../core/constants/routes';
+import { CLIENT_PLAY_STORE_URL } from '../../../core/constants/stores';
 import { publicMarketplaceService, type PublicBrandLogo } from '../../../core/services/publicMarketplaceService';
 import mochilaImg from '../../../images/mochila-acme.png';
 import abarrotesImg from '../../../images/abarrotes.png';
@@ -469,7 +470,7 @@ export function HomePage() {
             border-radius: 14px !important;
           }
           .acme-store-badges { flex-direction: row; gap: 10px; margin-top: 20px; }
-          .acme-store-badges a { flex: 1; justify-content: center; min-width: 0; }
+          .acme-store-badges > * { flex: 1; justify-content: center; min-width: 0; }
 
           /* Sections */
           .acme-feats-grid { grid-template-columns: 1fr; }
@@ -584,7 +585,7 @@ export function HomePage() {
             </Link>
           </div>
           <div className="acme-store-badges">
-            <a href="#" style={S.storeBadge}>
+            <a href={CLIENT_PLAY_STORE_URL} target="_blank" rel="noreferrer" style={S.storeBadge}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
                 <path d="M3 20.5v-17c0-.83 1-1.3 1.7-.8l14 8.5c.7.4.7 1.5 0 1.9l-14 8.5c-.7.5-1.7.03-1.7-.8z" fill="#4caf50" />
               </svg>
@@ -593,15 +594,15 @@ export function HomePage() {
                 Google Play
               </span>
             </a>
-            <a href="#" style={S.storeBadge}>
+            <span aria-disabled="true" style={{ ...S.storeBadge, opacity: 0.45, cursor: 'not-allowed' }}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="white">
                 <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
               </svg>
               <span>
-                <small style={{ display: 'block', fontSize: '.65rem', opacity: .7 }}>Disponible en</small>
+                <small style={{ display: 'block', fontSize: '.65rem', opacity: .7 }}>Próximamente</small>
                 App Store
               </span>
-            </a>
+            </span>
           </div>
         </div>
       </section>
@@ -1078,7 +1079,7 @@ export function HomePage() {
 
             <div className="acme-cta-buttons">
               {/* Botón Google Play */}
-              <Link to={AppRoutes.public.marketplace} style={{
+              <a href={CLIENT_PLAY_STORE_URL} target="_blank" rel="noreferrer" style={{
                 display: 'flex', alignItems: 'center', gap: '12px', background: '#000000', color: '#ffffff',
                 padding: '12px 24px', borderRadius: '14px', textDecoration: 'none',
                 boxShadow: '0 10px 20px rgba(0,0,0,0.15)'
@@ -1090,22 +1091,22 @@ export function HomePage() {
                   <div style={{ fontSize: '10px', opacity: 0.8, fontFamily: 'sans-serif', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Disponible en</div>
                   <div style={{ fontSize: '16px', fontWeight: 600, fontFamily: 'sans-serif', marginTop: '-2px' }}>Google Play</div>
                 </div>
-              </Link>
+              </a>
 
               {/* Botón App Store */}
-              <Link to={AppRoutes.public.marketplace} style={{
+              <span aria-disabled="true" style={{
                 display: 'flex', alignItems: 'center', gap: '12px', background: '#000000', color: '#ffffff',
                 padding: '12px 24px', borderRadius: '14px', textDecoration: 'none',
-                boxShadow: '0 10px 20px rgba(0,0,0,0.15)'
+                opacity: 0.45, cursor: 'not-allowed'
               }}>
                 <svg width="24" height="24" viewBox="0 0 384 512" fill="currentColor">
                   <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z" />
                 </svg>
                 <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontSize: '10px', opacity: 0.8, fontFamily: 'sans-serif', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Consíguelo en el</div>
+                  <div style={{ fontSize: '10px', opacity: 0.8, fontFamily: 'sans-serif', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Próximamente</div>
                   <div style={{ fontSize: '16px', fontWeight: 600, fontFamily: 'sans-serif', marginTop: '-2px' }}>App Store</div>
                 </div>
-              </Link>
+              </span>
             </div>
           </div>
 

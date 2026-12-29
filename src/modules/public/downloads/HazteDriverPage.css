@@ -123,6 +123,8 @@
 }
 .store-button:hover { transform: translateY(-4px); background: #26222f; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.18); }
 .store-button svg { flex-shrink: 0; }
+.store-button--disabled,
+.store-button--disabled:hover { opacity: 0.45; cursor: not-allowed; transform: none; background: #15131c; box-shadow: none; }
 .store-button > span { display: flex; flex-direction: column; }
 .store-button .small { font-size: 0.66rem; color: #ffffff; opacity: 0.82; }
 .store-button .big { font-size: 0.97rem; font-weight: 700; color: #ffffff; }

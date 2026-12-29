@@ -6,7 +6,7 @@ import { AvailabilityRow, ProductAvailabilityBoard } from '../../../../component
 import { SectionSkeleton } from '../../../../components/shared/Skeleton';
 import { ErrorBanner } from '../../../../components/shared/ErrorBanner';
 import { AppRoutes } from '../../../../core/constants/routes';
-import { isAcmeDrinkSku } from '../../../../core/services/acmeDrinksService';
+import { acmeDrinkImage, isAcmeDrinkSku } from '../../../../core/services/acmeDrinksService';
 import { adminService, ProductAdminSummary } from '../../../../core/services/adminService';
 import { PortalContext } from '../../../auth/session/PortalContext';
 
@@ -44,7 +44,8 @@ export function ProductsAdminPage() {
           name: product.name,
           category: product.category_name,
           price: product.base_price,
-          imageUrl: product.image_url,
+          // Las bebidas ACME no guardan foto en la base: viaja con la app.
+          imageUrl: product.image_url || (isAcmeDrinkSku(product.sku) ? acmeDrinkImage(product.name) : ''),
           active: product.is_active,
         })),
     [products, isPlatformAdmin]

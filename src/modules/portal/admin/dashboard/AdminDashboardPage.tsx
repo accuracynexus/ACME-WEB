@@ -1,17 +1,32 @@
 import { Suspense, lazy, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { DriverBonusCard } from '../../../../components/admin/DriverBonusCard';
+import { BranchAttentionPanel } from '../../../../components/admin/BranchAttention';
 import { AdminDataTable } from '../../../../components/admin/AdminDataTable';
 import { IconArrowRight } from '../../../../components/admin/AdminIcons';
 import { ModuleIcon } from '../../../../components/admin/ModuleIcon';
 import { AdminPageFrame, SectionCard, StatusPill } from '../../../../components/admin/AdminScaffold';
 import { SectionSkeleton, StatGridSkeleton } from '../../../../components/shared/Skeleton';
-import { canAccessAdminModule, getPortalActorLabel, getScopeDescription, getScopeLabel } from '../../../../core/auth/portalAccess';
+import { canAccessAdminModule, getPortalActorLabel, getScopeDescription, getScopeLabel, hasPlatformRole } from '../../../../core/auth/portalAccess';
 import { getEnabledAdminModules, getEntityRootsByModule } from '../../../../core/admin/registry/moduleRegistry';
 import { AppRoutes } from '../../../../core/constants/routes';
 import { adminOverviewService, AdminMetricCard, OrdersTrendPoint } from '../../../../core/services/adminOverviewService';
 import { PortalContext } from '../../../auth/session/PortalContext';
 
 const OrdersTrendChart = lazy(() => import('../../../../components/admin/OrdersTrendChart'));
+
+// A donde lleva cada indicador, si el usuario tiene ese modulo.
+const METRIC_ROUTES: Record<string, string> = {
+  merchants: AppRoutes.portal.admin.platformBusinesses,
+  branches: AppRoutes.portal.admin.branches,
+  drivers: AppRoutes.portal.admin.drivers,
+  staff: AppRoutes.portal.admin.staff,
+  customers: AppRoutes.portal.admin.customers,
+  categories: AppRoutes.portal.admin.categories,
+  products: AppRoutes.portal.admin.products,
+  modifiers: AppRoutes.portal.admin.modifiers,
+  orders: AppRoutes.portal.admin.orders,
+};
 
 export function AdminDashboardPage() {
   const portal = useContext(PortalContext);
@@ -147,35 +162,50 @@ export function AdminDashboardPage() {
         { label: 'Modulos', value: String(visibleModules.length), tone: 'success' },
       ]}
     >
-      <SectionCard title="Métricas de alcance" description="Visualización de datos clave procesados según tu capa operativa actual.">
-        {needsMerchantSelection ? (
-          <div className="portal-emptyState" style={{ minHeight: '120px' }}>
-            <strong>Selección requerida</strong>
-            <span>Elegir un comercio desde la cabecera para ver métricas.</span>
-          </div>
-        ) : null}
-        {loading ? (
-          <StatGridSkeleton />
-        ) : error ? (
-          <div className="portal-errorState">{error}</div>
-        ) : (
-          <div className="stat-grid">
-            {metrics.map((metric) => (
-              <div key={metric.id} className="stat-card">
-                <div className="stat-card__badge" />
-                <div className="stat-card__header">
-                  <span className="stat-card__label">{metric.label}</span>
-                  <div className="stat-card__icon-box">
-                    {getMetricIcon(metric.id)}
-                  </div>
-                </div>
-                <strong className="stat-card__value">{metric.value}</strong>
-                <p className="stat-card__help">{metric.help}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </SectionCard>
+      {portal.permissions.canAccessPlatform ? <DriverBonusCard /> : null}
+
+      {!isPlatformScope && portal.currentMerchant && (portal.currentScopeType !== 'branch' || portal.currentBranch) ? (
+        <BranchAttentionPanel
+          merchantId={portal.currentMerchant.id}
+          branchId={portal.currentScopeType === 'branch' ? portal.currentBranch?.id : undefined}
+        />
+      ) : null}
+
+      {needsMerchantSelection ? (
+        <div className="portal-emptyState" style={{ minHeight: '120px' }}>
+          <strong>Selección requerida</strong>
+          <span>Elegir un comercio desde la cabecera para ver métricas.</span>
+        </div>
+      ) : null}
+      {loading ? (
+        <StatGridSkeleton />
+      ) : error ? (
+        <div className="portal-errorState">{error}</div>
+      ) : (
+        <div className="metric-grid">
+          {metrics
+            // La cobertura la gobierna ACME, igual que en la ficha de sucursal.
+            .filter((metric) => metric.id !== 'coverage' || hasPlatformRole(portal.roleAssignments, portal.profile))
+            .map((metric) => {
+              const route = visibleModules.some((module) => module.route === METRIC_ROUTES[metric.id]) ? METRIC_ROUTES[metric.id] : null;
+              const content = (
+                <>
+                  <span className="metric-tile__icon">{getMetricIcon(metric.id)}</span>
+                  <span className="metric-tile__text">
+                    <strong>{metric.value}</strong>
+                    <span>{metric.label}</span>
+                  </span>
+                  {route ? <IconArrowRight /> : null}
+                </>
+              );
+              return route ? (
+                <Link key={metric.id} to={route} className="metric-tile metric-tile--link" title={metric.help}>{content}</Link>
+              ) : (
+                <div key={metric.id} className="metric-tile" title={metric.help}>{content}</div>
+              );
+            })}
+        </div>
+      )}
 
       <SectionCard title="Pedidos de los últimos 7 días" description="Evolución diaria de pedidos registrados según tu capa operativa actual.">
         {trendLoading ? (

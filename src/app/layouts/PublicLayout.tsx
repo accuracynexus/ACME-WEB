@@ -1,6 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AppRoutes } from '../../core/constants/routes';
+import { CLIENT_PLAY_STORE_URL } from '../../core/constants/stores';
 import { BusinessInfo } from '../../core/constants/business';
 import headerLogo from '../../images/logo/acme-pedidos-purple.png';
 import footerLogo from '../../images/logo/acme-pedidos-white.png';
@@ -676,7 +677,7 @@ export function PublicLayout() {
 
           {/* Botones de Descarga en Menú Móvil */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '0 8px' }}>
-            <Link to={AppRoutes.public.marketplace} style={{
+            <a href={CLIENT_PLAY_STORE_URL} target="_blank" rel="noreferrer" style={{
               display: 'flex', alignItems: 'center', gap: '12px', background: '#000000', color: '#ffffff',
               padding: '10px 18px', borderRadius: '16px', textDecoration: 'none', width: 'fit-content'
             }}>
@@ -687,20 +688,20 @@ export function PublicLayout() {
                 <div style={{ fontSize: '8px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Disponible en</div>
                 <div style={{ fontSize: '14px', fontWeight: 700 }}>Google Play</div>
               </div>
-            </Link>
+            </a>
 
-            <Link to={AppRoutes.public.marketplace} style={{
+            <span aria-disabled="true" style={{
               display: 'flex', alignItems: 'center', gap: '12px', background: '#000000', color: '#ffffff',
-              padding: '10px 18px', borderRadius: '16px', textDecoration: 'none', width: 'fit-content'
+              padding: '10px 18px', borderRadius: '16px', textDecoration: 'none', width: 'fit-content', opacity: 0.45, cursor: 'not-allowed'
             }}>
               <svg width="22" height="22" viewBox="0 0 384 512" fill="currentColor">
                 <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z" />
               </svg>
               <div>
-                <div style={{ fontSize: '8px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Consíguelo en el</div>
+                <div style={{ fontSize: '8px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Próximamente</div>
                 <div style={{ fontSize: '14px', fontWeight: 700 }}>App Store</div>
               </div>
-            </Link>
+            </span>
           </div>
         </div>
       </div>

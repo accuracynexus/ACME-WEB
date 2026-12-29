@@ -1,5 +1,6 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../integrations/supabase/client';
+import { fetchCatalogMarkup, NO_MARKUP, shownPrice, type CatalogMarkup } from '../../core/services/catalogMarkup';
 import { publicCustomerService, CustomerRegistrationPayload } from '../../core/services/publicCustomerService';
 import { MAX_CART_BRANCHES, PublicCartItem, PublicStoreContext } from '../../modules/public/store/PublicStoreContext';
 
@@ -76,11 +77,13 @@ function randomId() {
   return crypto.randomUUID();
 }
 
-function calculateCartSubtotal(items: PublicCartItem[]) {
-  return items.reduce((sum, item) => {
-    const modifiersTotal = item.modifiers.reduce((modifierSum, modifier) => modifierSum + modifier.price_delta * Math.max(1, modifier.quantity), 0);
-    return sum + (item.unit_price + modifiersTotal) * item.quantity;
-  }, 0);
+function lineTotal(markup: CatalogMarkup, item: PublicCartItem) {
+  const base = shownPrice(markup, item.unit_price, item.merchant_id, item.exempt);
+  const modifiersTotal = item.modifiers.reduce(
+    (sum, modifier) => sum + shownPrice(markup, modifier.price_delta, item.merchant_id, item.exempt, 0) * Math.max(1, modifier.quantity),
+    0
+  );
+  return (base + modifiersTotal) * item.quantity;
 }
 
 export function PublicStoreProvider({ children }: { children: ReactNode }) {
@@ -89,6 +92,11 @@ export function PublicStoreProvider({ children }: { children: ReactNode }) {
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(() => readPendingRegistration()?.email ?? null);
   const [cartItems, setCartItems] = useState<PublicCartItem[]>(() => readStoredCart());
+  const [markup, setMarkup] = useState<CatalogMarkup>(NO_MARKUP);
+
+  useEffect(() => {
+    void fetchCatalogMarkup().then(setMarkup);
+  }, []);
 
   const hydrateProfile = useCallback(async (userId: string) => {
     const result = await publicCustomerService.fetchProfileLite(userId);
@@ -265,7 +273,9 @@ export function PublicStoreProvider({ children }: { children: ReactNode }) {
       pendingVerificationEmail,
       cartItems,
       cartCount: cartItems.reduce((sum, item) => sum + item.quantity, 0),
-      cartSubtotal: calculateCartSubtotal(cartItems),
+      cartSubtotal: cartItems.reduce((sum, item) => sum + lineTotal(markup, item), 0),
+      markup,
+      cartLineTotal: (item: PublicCartItem) => lineTotal(markup, item),
       signInCustomer,
       signUpCustomer,
       signOutCustomer,
@@ -282,6 +292,7 @@ export function PublicStoreProvider({ children }: { children: ReactNode }) {
       cartItems,
       clearCart,
       isAuthLoading,
+      markup,
       pendingVerificationEmail,
       profile,
       reloadPublicSession,

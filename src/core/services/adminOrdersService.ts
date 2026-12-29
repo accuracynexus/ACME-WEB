@@ -1,7 +1,7 @@
 import { supabase } from '../../integrations/supabase/client';
-import { gatewayKeyFromBreakdown, paymentGatewayLabel, paymentReference } from '../payments/paymentGateway';
+import { gatewayKeyFromBreakdown, paymentGatewayLabel, paymentMethodUsed, paymentReference } from '../payments/paymentGateway';
 import { isErrandBranch, writtenAddress } from '../admin/utils/errand';
-import { getMerchantNextStep, MerchantStepKind, normalizeAdminOrderStatus } from '../admin/utils/orderWorkflow';
+import { getMerchantNextStep, isStillCooking, MerchantStepKind, normalizeAdminOrderStatus } from '../admin/utils/orderWorkflow';
 import { fetchAcmeDrinksByOrder, merchantProductsAmount } from './acmeDrinksService';
 
 export interface OrderAdminRecord {
@@ -19,8 +19,8 @@ export interface OrderAdminRecord {
   payment_label: string;
   driver_label: string;
   placed_at: string;
-  /** Cuando el local lo empaqueto; vacio si todavia no. */
-  packed_at: string;
+  /** Ya hay repartidor (o se le ofrecio) pero el local sigue preparando. */
+  cooking: boolean;
   address_label: string;
   /** Recojo (encargo): se presenta y avanza distinto. */
   is_errand: boolean;
@@ -210,9 +210,8 @@ export interface OrderAdminDetail {
   placed_at: string;
   accepted_at: string;
   preparing_at: string;
-  packed_at: string;
-  /** false si la base aun no tiene orders.packed_at (migracion 202610300001 sin aplicar). */
-  packing_supported: boolean;
+  /** Minutos que dijo el local al aceptar; 0 si no los dio. */
+  prep_minutes: number;
   ready_at: string;
   picked_up_at: string;
   delivered_at: string;
@@ -351,6 +350,34 @@ function toBusinessActionError(error: { code?: string; message?: string }) {
   }
   return new Error(error.message || 'No se pudo completar la accion');
 }
+
+/** Con que pago el cliente y por donde: "Yape · Culqi", "Yape directo", "Tarjeta Visa · Izipay". */
+function paymentSummary(payments: any[], transactions: any[], breakdown: unknown): string {
+  const payment = payments.find((row) => ['paid', 'captured'].includes(String(row.status))) ?? payments[0];
+  if (!payment) return '';
+  const provider = stringOrEmpty(payment.provider);
+  const used = paymentMethodUsed({
+    provider,
+    gatewayKey: gatewayKeyFromBreakdown(breakdown),
+    transactions: transactions.filter((tx) => String(tx.payment_id) === String(payment.id)),
+  });
+  const gateway = paymentGatewayLabel({ provider });
+  const via = gateway === 'Culqi' || gateway === 'Izipay' ? gateway : '';
+  return [used, via].filter(Boolean).join(' · ');
+}
+
+/**
+ * Primer nombre del repartidor por pedido. La tienda no puede leer su perfil,
+ * asi que lo pide por una funcion; si aun no existe en la base, queda vacio.
+ */
+async function fetchMerchantDriverNames(orderIds: string[]): Promise<Map<string, string>> {
+  if (orderIds.length === 0) return new Map();
+  const result = await supabase.rpc('merchant_order_drivers', { p_order_ids: orderIds });
+  return new Map(((result.data ?? []) as any[]).map((row) => [String(row.order_id), stringOrEmpty(row.driver_name)]));
+}
+
+/** Hay repartidor pero no se puede leer su nombre: no es lo mismo que "sin asignar". */
+const UNNAMED_DRIVER = 'Repartidor asignado';
 
 async function fetchDriverDirectory(merchantId?: string | null) {
   const scopedToMerchant = merchantId !== undefined;
@@ -559,8 +586,9 @@ export const adminOrdersService = {
     };
   },
 
-  fetchOrders: async (branchId: string) => {
-    const COLUMNAS = 'id, order_code, status, payment_status, fulfillment_type, subtotal, total, placed_at, packed_at, customer_id, payment_method_id, current_driver_id, heading_to_pickup_at';
+  /** [withPayment]: solo el administrador de la plataforma ve con que se pago. */
+  fetchOrders: async (branchId: string, withPayment = false) => {
+    const COLUMNAS = 'id, order_code, status, payment_status, fulfillment_type, subtotal, total, placed_at, ready_at, prep_minutes, customer_id, payment_method_id, current_driver_id, heading_to_pickup_at, pricing_breakdown';
 
     const traer = (columnas: string) =>
       supabase
@@ -570,11 +598,10 @@ export const adminOrdersService = {
         .order('placed_at', { ascending: false });
 
     let ordersResult: any = await traer(COLUMNAS);
-    // `packed_at` es de la migracion del paso "empaquetado". Si el panel sube
-    // antes que la migracion, la bandeja no puede quedarse en blanco: se
-    // reintenta sin esa columna y el pedido se ve igual, solo sin ese paso.
-    if (ordersResult.error && /packed_at/i.test(ordersResult.error.message || '')) {
-      ordersResult = await traer(COLUMNAS.replace(', packed_at', ''));
+    // Si el panel sube antes que la migracion de prep_minutes, la bandeja no
+    // puede quedarse en blanco: se reintenta sin esa columna.
+    if (ordersResult.error && /prep_minutes|ready_at/i.test(ordersResult.error.message || '')) {
+      ordersResult = await traer(COLUMNAS.replace(', ready_at, prep_minutes', ''));
     }
 
     if (ordersResult.error) return { data: null, error: ordersResult.error };
@@ -610,6 +637,16 @@ export const adminOrdersService = {
     const deliveryMap = new Map<string, any>((deliveryResult.data ?? []).map((row: any) => [String(row.order_id), row]));
     const paymentMethodMap = new Map<string, string>((paymentMethodsResult.data ?? []).map((row: any) => [String(row.id), stringOrEmpty(row.name)]));
     const drinksByOrder = await fetchAcmeDrinksByOrder(orderIds);
+    const driverNames = await fetchMerchantDriverNames(orderRows.filter((row) => row.current_driver_id).map((row) => String(row.id)));
+    const paymentsResult: any =
+      withPayment && orderIds.length > 0
+        ? await supabase.from('payments').select('id, order_id, provider, status').in('order_id', orderIds).order('requested_at', { ascending: false })
+        : { data: [] };
+    const paymentRows = (paymentsResult.data ?? []) as any[];
+    const transactionsResult: any =
+      paymentRows.length > 0
+        ? await supabase.from('payment_transactions').select('payment_id, transaction_type, response_json').in('payment_id', paymentRows.map((row) => String(row.id)))
+        : { data: [] };
 
     const data: OrderAdminRecord[] = orderRows.map((row) => {
       const delivery = deliveryMap.get(String(row.id));
@@ -627,10 +664,18 @@ export const adminOrdersService = {
         pickup_address: stringOrEmpty(delivery?.pickup_address),
         total: numberOrZero(row.total),
         customer_label: customerMap.get(stringOrEmpty(row.customer_id)) || stringOrEmpty(delivery?.recipient_name) || 'Cliente',
-        payment_label: paymentMethodMap.get(stringOrEmpty(row.payment_method_id)) || 'Sin metodo',
-        driver_label: driverMap.get(stringOrEmpty(row.current_driver_id)) || '',
+        payment_label: withPayment
+          ? paymentSummary(
+              paymentRows.filter((payment) => String(payment.order_id) === String(row.id)),
+              (transactionsResult.data ?? []) as any[],
+              row.pricing_breakdown
+            ) || paymentMethodMap.get(stringOrEmpty(row.payment_method_id)) || 'Sin metodo'
+          : '',
+        driver_label: row.current_driver_id
+          ? driverMap.get(stringOrEmpty(row.current_driver_id)) || driverNames.get(String(row.id)) || UNNAMED_DRIVER
+          : '',
         placed_at: stringOrEmpty(row.placed_at),
-        packed_at: stringOrEmpty(row.packed_at),
+        cooking: isStillCooking(stringOrEmpty(row.status), numberOrZero(row.prep_minutes), row.ready_at, isErrandBranch(branchId)),
         address_label: writtenAddress(delivery?.address_snapshot) || 'Sin direccion',
       };
     });
@@ -720,6 +765,7 @@ export const adminOrdersService = {
     const modifierRows = (modifiersResult.data ?? []) as any[];
     const driverDirectory = driverDirectoryResult.data ?? [];
     const driverMap = new Map<string, OrderAdminDriverOption>(driverDirectory.map((row) => [row.driver_id, row]));
+    const merchantDriverName = orderRow.current_driver_id ? (await fetchMerchantDriverNames([String(orderRow.id)])).get(String(orderRow.id)) : '';
     const paymentMethodMap = new Map<string, OrderAdminPaymentMethodOption>(
       ((paymentMethodsResult.data ?? []) as any[]).map((row) => [
         String(row.id),
@@ -794,7 +840,7 @@ export const adminOrdersService = {
       return {
         id: String(row.id),
         driver_id: stringOrEmpty(row.driver_id),
-        driver_label: driver?.label || String(row.driver_id || 'Sin repartidor'),
+        driver_label: driver?.label || (row.driver_id ? 'Repartidor' : 'Sin repartidor'),
         driver_status: driver?.status || '',
         is_online: Boolean(driver?.is_online ?? false),
         reason: stringOrEmpty(row.reason),
@@ -910,8 +956,7 @@ export const adminOrdersService = {
       placed_at: stringOrEmpty(orderRow.placed_at || orderRow.created_at),
       accepted_at: stringOrEmpty(orderRow.accepted_at),
       preparing_at: stringOrEmpty(orderRow.preparing_at),
-      packed_at: stringOrEmpty(orderRow.packed_at),
-      packing_supported: Object.prototype.hasOwnProperty.call(orderRow, "packed_at"),
+      prep_minutes: numberOrZero(orderRow.prep_minutes),
       ready_at: stringOrEmpty(orderRow.ready_at),
       picked_up_at: stringOrEmpty(orderRow.picked_up_at),
       delivered_at: stringOrEmpty(orderRow.delivered_at),
@@ -919,11 +964,17 @@ export const adminOrdersService = {
       customer_id: stringOrEmpty(orderRow.customer_id),
       customer_label: profileLabelMap.get(stringOrEmpty(orderRow.customer_id)) || deliveryDetail?.recipient_name || 'Cliente',
       current_driver_id: stringOrEmpty(orderRow.current_driver_id),
-      current_driver_label: driverMap.get(stringOrEmpty(orderRow.current_driver_id))?.label || '',
+      current_driver_label: orderRow.current_driver_id
+        ? driverMap.get(stringOrEmpty(orderRow.current_driver_id))?.label || merchantDriverName || UNNAMED_DRIVER
+        : '',
       zone_name: stringOrEmpty((zoneResult.data as any)?.name),
       coupon_code: stringOrEmpty((couponResult.data as any)?.code),
       payment_method_id: stringOrEmpty(orderRow.payment_method_id),
-      payment_method_label: paymentMethodMap.get(stringOrEmpty(orderRow.payment_method_id))?.name || 'Sin metodo',
+      // Con que y por donde pago de verdad; si no se sabe, el metodo del pedido.
+      payment_method_label:
+        paymentSummary(paymentRows, (transactionsResult.data ?? []) as any[], orderRow.pricing_breakdown) ||
+        paymentMethodMap.get(stringOrEmpty(orderRow.payment_method_id))?.name ||
+        'Sin metodo',
       items,
       delivery_detail: deliveryDetail,
       history,
@@ -949,25 +1000,25 @@ export const adminOrdersService = {
    * cancelarse, y entonces el paso que se pidio ya no es el que toca.
    *
    * "Listo" va por RPC porque ademas libera el pedido al despacho; los pasos
-   * anteriores son escrituras directas, igual que la aceptacion desde el aviso
-   * de pedido nuevo.
+   * anteriores son escrituras directas.
+   *
+   * Con [prepMinutes], aceptar pasa directo a "en preparacion" y la base empieza
+   * a buscar repartidor.
    */
-  advanceMerchantStep: async (orderId: string, kind: MerchantStepKind) => {
+  advanceMerchantStep: async (orderId: string, kind: MerchantStepKind, prepMinutes?: number) => {
     const leer = (columnas: string) =>
       supabase.from('orders').select(columnas).eq('id', orderId).maybeSingle();
 
-    let current: any = await leer('status, payment_status, branch_id, packed_at');
-    // Sin la migracion del empaquetado el local tiene que poder seguir
-    // trabajando: se salta ese paso y el pedido va de preparacion a listo.
-    const sinEmpaquetado = Boolean(current.error && /packed_at/i.test(current.error.message || ''));
-    if (sinEmpaquetado) current = await leer('status, payment_status, branch_id');
+    let current: any = await leer('status, payment_status, branch_id, ready_at, prep_minutes');
+    if (current.error && /prep_minutes|ready_at/i.test(current.error.message || '')) current = await leer('status, payment_status, branch_id');
 
     if (current.error) return { data: null, error: current.error };
     if (!current.data) return { data: null, error: new Error('El pedido ya no existe.') };
 
     const row = current.data as any;
-    const marcaEmpaque = sinEmpaquetado ? 'sin-columna' : row.packed_at;
-    const esperado = getMerchantNextStep(String(row.status ?? ''), row.payment_status, marcaEmpaque, true, isErrandBranch(row.branch_id));
+    const errand = isErrandBranch(row.branch_id);
+    const cooking = isStillCooking(String(row.status ?? ''), row.prep_minutes, row.ready_at, errand);
+    const esperado = getMerchantNextStep(String(row.status ?? ''), row.payment_status, cooking, errand);
     if (!esperado) {
       return { data: null, error: new Error('Este pedido ya no esta en manos del local.') };
     }
@@ -983,31 +1034,29 @@ export const adminOrdersService = {
       return { data: { id: orderId }, error: null };
     }
 
-    // Empaquetado no cambia el estado: es una marca dentro de `preparing`.
-    // Empaquetado no cambia de estado: el pedido sigue en `preparing`.
-    const nuevoEstado = kind === 'accept' ? 'confirmed' : kind === 'preparing' ? 'preparing' : null;
-    const cambios: Record<string, string> =
-      kind === 'accept'
-        ? { status: 'confirmed', accepted_at: now }
-        : kind === 'preparing'
-          ? { status: 'preparing', preparing_at: now }
-          : { packed_at: now };
+    const startsCooking = !errand && (kind === 'preparing' || Boolean(prepMinutes));
+    const nuevoEstado = startsCooking ? 'preparing' : 'confirmed';
+    const cambios: Record<string, unknown> = { status: nuevoEstado };
+    if (kind === 'accept') cambios.accepted_at = now;
+    if (startsCooking) cambios.preparing_at = now;
+    if (startsCooking && prepMinutes) cambios.prep_minutes = prepMinutes;
 
-    const result = await supabase.from('orders').update(cambios).eq('id', orderId).select('id');
+    let result = await supabase.from('orders').update(cambios).eq('id', orderId).select('id');
+    if (result.error && /prep_minutes/i.test(result.error.message || '')) {
+      delete cambios.prep_minutes;
+      result = await supabase.from('orders').update(cambios).eq('id', orderId).select('id');
+    }
     if (result.error) return { data: null, error: toBusinessActionError(result.error) };
 
     // El historial es informativo: si falla no se deshace el paso, que es lo
-    // que de verdad le importa al local. Empaquetado no deja fila porque
-    // `order_status_history` guarda estados del enum y ese no es uno.
-    if (nuevoEstado) {
-      await supabase.from('order_status_history').insert({
-        order_id: orderId,
-        from_status: String(row.status ?? ''),
-        to_status: nuevoEstado,
-        actor_type: 'merchant_staff',
-        note: kind === 'accept' ? 'Pedido aceptado por el local' : 'El local empezo a preparar',
-      });
-    }
+    // que de verdad le importa al local.
+    await supabase.from('order_status_history').insert({
+      order_id: orderId,
+      from_status: String(row.status ?? ''),
+      to_status: nuevoEstado,
+      actor_type: 'merchant_staff',
+      note: prepMinutes ? `Listo en unos ${prepMinutes} min` : kind === 'accept' ? 'Pedido aceptado por el local' : 'El local empezo a preparar',
+    });
 
     return { data: { id: orderId }, error: null };
   },

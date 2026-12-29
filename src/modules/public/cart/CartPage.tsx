@@ -72,7 +72,10 @@ const CULQI_METHODS = String(
   .map((method) => method.trim())
   .filter(Boolean);
 
-type PaymentChoice = 'card' | 'yape' | 'yape_directo';
+const MIN_YAPE_CULQI = 25;
+
+// 'culqi' abre su checkout y ahi el cliente elige el medio; 'card' es el formulario de Izipay.
+type PaymentChoice = 'yape_directo' | 'culqi' | 'card';
 
 const NOMBRE_YAPE_KEY = 'acme.nombreYape';
 
@@ -437,7 +440,13 @@ function isOperationalSavedAddress(address: CustomerAddressRecord) {
 }
 
 function formatAddressLabel(address: CustomerAddressRecord) {
-  return [address.line1, address.district, address.city].filter(Boolean).join(', ') || 'Dirección registrada';
+  const partes: string[] = [];
+  for (const parte of [address.line1, address.district, address.city]) {
+    if (parte && !partes.some((p) => p.toLowerCase().includes(parte.toLowerCase()))) {
+      partes.push(parte);
+    }
+  }
+  return partes.join(', ') || 'Dirección registrada';
 }
 
 function formatAddressUsage(address: CustomerAddressRecord) {
@@ -1095,7 +1104,7 @@ export function CartPage() {
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
   // Medio de pago elegido antes de cotizar: la comision de la pasarela del
   // total depende de el (tarjeta por Izipay, Yape por Culqi).
-  const [payMethod, setPayMethod] = useState<PaymentChoice>('card');
+  const [payMethod, setPayMethod] = useState<PaymentChoice>('yape_directo');
   // Con Yape directo: el nombre que sale en el Yape del cliente.
   const [nombreYape, setNombreYape] = useState(leerNombreYape);
   const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
@@ -1599,10 +1608,14 @@ export function CartPage() {
     ? quote.total - (quote.payment_processing_fee ?? 0) - (quote.yape_directo_fee ?? 0)
     : publicStore.cartSubtotal + tipAmount;
   const yapeDirectoDisponible = montoSinComision > 0;
+  // Yape por Culqi solo desde S/ 25 en productos (sin bebidas ACME): su comision
+  // minima dejaria perdida. El servidor tambien lo rechaza.
+  const yapeCulqiPermitido =
+    publicStore.cartItems.reduce((sum, item) => (item.exempt ? sum : sum + publicStore.cartLineTotal(item)), 0) >= MIN_YAPE_CULQI;
   const opcionesPago: PaymentChoice[] = [
-    'card',
-    ...(culqiPublicKey ? (['yape'] as PaymentChoice[]) : []),
     ...(yapeDirectoDisponible ? (['yape_directo'] as PaymentChoice[]) : []),
+    ...(culqiPublicKey ? (['culqi'] as PaymentChoice[]) : []),
+    'card',
   ];
   const faltaNombreYape = payMethod === 'yape_directo' && !nombreYapeValido(nombreYape);
   const canCheckout = canRequestQuote && quote !== null && !faltaNombreYape;
@@ -1646,8 +1659,8 @@ export function CartPage() {
       if (seq !== quoteSeq.current) return;
 
       if (payMethod === 'yape_directo' && result.payment_processing_provider !== 'yape_propio') {
-        // La pasarela propia esta apagada: se vuelve a tarjeta y se recotiza.
-        setPayMethod('card');
+        // La pasarela propia esta apagada: se pasa a Culqi y se recotiza.
+        setPayMethod('culqi');
         setPaymentMessage('Yape directo no está disponible ahora. Elige otro medio de pago.');
         return;
       }
@@ -1657,10 +1670,10 @@ export function CartPage() {
     } catch (err) {
       if (seq !== quoteSeq.current) return;
       const message = err instanceof Error ? err.message : 'No se pudo obtener la cotización.';
-      if (payMethod !== 'card') {
-        // Si el servidor aun no puede cobrar Yape, se vuelve a tarjeta y se
+      if (payMethod === 'yape_directo') {
+        // Si el servidor no puede cobrar Yape directo, se pasa a Culqi y se
         // recotiza sola en vez de dejar el carrito con un error.
-        setPayMethod('card');
+        setPayMethod('culqi');
         setPaymentMessage(message);
       } else {
         setQuoteError(message);
@@ -1852,7 +1865,7 @@ export function CartPage() {
   };
 
   // ─── Abrir la pasarela para un pedido ya creado ──────────────────────────────
-  const openPaymentForOrder = async (orderId: string, method: PaymentChoice = 'card') => {
+  const openPaymentForOrder = async (orderId: string, method: PaymentChoice = 'culqi') => {
     if (!customerEmail) {
       setCheckoutError('Tu cuenta no tiene un email válido para pagar en línea.');
       return;
@@ -1933,12 +1946,10 @@ export function CartPage() {
   };
 
   // ─── Culqi (respaldo) ────────────────────────────────────────────────────────
-  const openCulqiCheckout = async (orderId: string, culqiOrder: CourierCulqiOrderResponse, method: PaymentChoice = 'card') => {
-    // Con "Pagar con Yape" la ventana de Culqi muestra solo Yape.
-    const onlyYape = method === 'yape';
+  const openCulqiCheckout = async (orderId: string, culqiOrder: CourierCulqiOrderResponse, method: PaymentChoice = 'culqi') => {
     const culqiRsaId = String(import.meta.env.VITE_CULQI_RSA_ID || '').trim();
     const culqiRsaPublicKey = String(import.meta.env.VITE_CULQI_RSA_PUBLIC_KEY || '').replace(/\\n/g, '\n').trim();
-    const canUseCardPayment = !onlyYape && Boolean(culqiRsaId && culqiRsaPublicKey);
+    const canUseCardPayment = Boolean(culqiRsaId && culqiRsaPublicKey);
 
     if (!culqiPublicKey) {
       throw new Error('Falta VITE_CULQI_PUBLIC_KEY en el frontend.');
@@ -1970,11 +1981,12 @@ export function CartPage() {
       installments: false,
       paymentMethods: {
         tarjeta: canUseCardPayment && CULQI_METHODS.includes('tarjeta'),
-        yape: CULQI_METHODS.includes('yape'),
-        bancaMovil: !onlyYape && CULQI_METHODS.includes('bancaMovil'),
-        agente: !onlyYape && CULQI_METHODS.includes('agente'),
-        billetera: !onlyYape && CULQI_METHODS.includes('billetera'),
-        cuotealo: !onlyYape && CULQI_METHODS.includes('cuotealo'),
+        // Yape (y las billeteras, que pagan con su QR) solo desde el minimo.
+        yape: yapeCulqiPermitido && CULQI_METHODS.includes('yape'),
+        bancaMovil: CULQI_METHODS.includes('bancaMovil'),
+        agente: CULQI_METHODS.includes('agente'),
+        billetera: yapeCulqiPermitido && CULQI_METHODS.includes('billetera'),
+        cuotealo: CULQI_METHODS.includes('cuotealo'),
       },
       style: {
         buttonBackground: '#ff6200',
@@ -1985,16 +1997,14 @@ export function CartPage() {
     });
     culqi.open();
     setPaymentMessage(
-      onlyYape
-        ? 'Paga con tu número de Yape y el código de aprobación de la app.'
-        : canUseCardPayment
+      canUseCardPayment
           ? 'Checkout Culqi abierto. Completa el pago en la ventana segura.'
-          : 'Checkout abierto. Usa Yape, PagoEfectivo o billeteras.'
+          : 'Checkout abierto. Elige el medio de pago en la ventana.'
     );
   };
 
   // ─── Flujo principal de checkout ────────────────────────────────────────────
-  const handleCheckout = async (method: PaymentChoice = 'card') => {
+  const handleCheckout = async (method: PaymentChoice = 'culqi') => {
     if (!publicStore.sessionUser || !quote) return;
     if (pagosPausados) {
       setCheckoutError(pagosPausados);
@@ -2188,7 +2198,7 @@ export function CartPage() {
                             )}
                           </div>
                           <strong className="cart-item__price">
-                            {formatMoney((item.unit_price + item.modifiers.reduce((s, m) => s + m.price_delta * m.quantity, 0)) * item.quantity)}
+                            {formatMoney(publicStore.cartLineTotal(item))}
                           </strong>
                         </div>
                         <div className="cart-item__controls">
@@ -2607,7 +2617,7 @@ export function CartPage() {
                         <SummaryRow label="Total" value={formatMoney(activeQuote.total)} highlight />
                       </div>
                       <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '4px', lineHeight: 1.5 }}>
-                        Incluye impuestos y la comisión del medio de pago. La boleta de los productos la emite el local.
+                        Los montos incluyen impuestos. La boleta de los productos la emite el local.
                       </div>
                     </>
                   ) : activeQuote ? (
@@ -2668,7 +2678,7 @@ export function CartPage() {
                               ? activeQuote.payment_processing_note
                               : activeQuote.payment_processing_provider === 'yape_propio'
                               ? `Comisión de BCP (Yape empresa) y de la pasarela Accuracy Nexus: ${((activeQuote.payment_processing_rate ?? 0.035) * 100).toLocaleString('es-PE', { maximumFractionDigits: 2 })}% en total por pagar con Yape directo.`
-                              : `La cobra ${(activeQuote.payment_processing_provider ?? '').toLowerCase().startsWith('culqi') ? 'Culqi' : 'Izipay'} por pagar con ${payMethod === 'yape' ? 'Yape' : 'tarjeta'}.`}
+                              : `La cobra ${(activeQuote.payment_processing_provider ?? '').toLowerCase().startsWith('culqi') ? 'Culqi' : 'Izipay'} por pagar con ${payMethod === 'culqi' ? 'Culqi' : 'tarjeta'}.`}
                           </SummaryNote>
                         </>
                       )}
@@ -2749,7 +2759,7 @@ export function CartPage() {
                               aria-busy={quoteLoading}
                               onClick={() => { if (payMethod !== m && !quoteLoading) { setPayMethod(m); invalidateQuote(); } }}
                             >
-                              {m === 'card' ? 'Tarjeta' : m === 'yape' ? 'Yape' : 'Yape directo'}
+                              {m === 'yape_directo' ? 'Yape directo' : m === 'culqi' ? 'Pago con Culqi' : 'Izipay'}
                             </button>
                           ))}
                         </div>
@@ -2785,9 +2795,11 @@ export function CartPage() {
                           </>
                         ) : (
                           <p className="cart-pay-method__hint">
-                            {yapeDirectoDisponible
-                              ? 'Yape directo es un pago autoatendido: yapeas al número de ACME y se confirma solo.'
-                              : 'Con Yape, Culqi cobra como mínimo S/ 3.50 en pagos menores a S/ 87.72, así que en compras pequeñas sale más caro que con tarjeta.'}
+                            {payMethod === 'card'
+                              ? 'Pagas con tu tarjeta en el formulario seguro de Izipay.'
+                              : yapeCulqiPermitido
+                              ? 'Se abre Culqi y ahí eliges cómo pagar.'
+                              : `Se abre Culqi y ahí eliges cómo pagar. Yape en Culqi desde S/ ${MIN_YAPE_CULQI} en productos.`}
                           </p>
                         )}
                       </div>
@@ -2803,7 +2815,7 @@ export function CartPage() {
                     <button
                       id="btn-checkout"
                       type="button"
-                      className={`cart-pay-btn${payMethod !== 'card' ? ' cart-pay-btn--yape' : ''}`}
+                      className={`cart-pay-btn${payMethod === 'yape_directo' ? ' cart-pay-btn--yape' : ''}`}
                       disabled={!canCheckout || submitting || Boolean(pagosPausados)}
                       onClick={() => handleCheckout(payMethod)}
                     >
@@ -2813,8 +2825,8 @@ export function CartPage() {
                         ? <><SpinnerIcon />Procesando...</>
                         : payMethod === 'yape_directo'
                           ? <><ZapIcon />Pagar con Yape directo</>
-                          : payMethod === 'yape'
-                          ? <><ZapIcon />Pagar con Yape</>
+                          : payMethod === 'culqi'
+                          ? <><LockIcon size={18} />Pagar con Culqi</>
                           : <><LockIcon size={18} />Pagar con tarjeta</>}
                     </button>
 

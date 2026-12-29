@@ -38,6 +38,54 @@ export function paymentGatewayLabel({ provider, gatewayKey, orderProvider }: Pay
   return p ? p : null;
 }
 
+/**
+ * Con qué pagó el cliente (no el método genérico "Tarjeta online" del pedido).
+ * Manda lo que respondió la pasarela; si aún no hay cobro, lo que eligió al pedir.
+ * Devuelve null si no se puede saber.
+ */
+export function paymentMethodUsed(params: {
+  provider?: string | null;
+  gatewayKey?: string | null;
+  transactions?: { response_json?: unknown; transaction_type?: string | null }[] | null;
+}): string | null {
+  const p = (params.provider || '').toLowerCase().trim();
+  const key = (params.gatewayKey || '').toLowerCase().trim();
+
+  if (p === 'yape_propio') return 'Yape directo';
+  if (p === 'cash' || p === 'efectivo') return 'Efectivo';
+
+  for (const tx of params.transactions ?? []) {
+    if ((tx.transaction_type || '').toLowerCase() !== 'capture') continue;
+    const resp = asObject(tx.response_json);
+
+    // Culqi: el id del origen dice si fue Yape (ype_) o tarjeta. Un Yape
+    // también trae datos de tarjeta en `iin`, por eso no sirven para distinguir.
+    const source = asObject(resp?.source);
+    const sourceId = typeof source?.id === 'string' ? source.id : '';
+    if (sourceId.startsWith('ype_')) return 'Yape';
+    if (sourceId) return cardLabel(asObject(source?.iin)?.card_brand);
+
+    // Izipay (formulario y SDK).
+    const first = asObject(Array.isArray(resp?.transactions) ? resp.transactions[0] : null);
+    const type = String(first?.paymentMethodType || resp?.payMethod || '').toUpperCase();
+    if (type.startsWith('YAPE')) return 'Yape';
+    if (type.startsWith('PLIN')) return 'Plin';
+    if (type.startsWith('QR')) return 'QR';
+    if (type.startsWith('CARD')) {
+      const details = asObject(asObject(first?.transactionDetails)?.cardDetails);
+      return cardLabel(details?.effectiveBrand);
+    }
+  }
+
+  if (key === 'culqi_yape' || key === 'yape_directo') return key === 'culqi_yape' ? 'Yape' : 'Yape directo';
+  if (key === 'culqi_card') return 'Tarjeta';
+  return null;
+}
+
+function cardLabel(brand: unknown): string {
+  return typeof brand === 'string' && brand.trim() ? `Tarjeta ${brand.trim()}` : 'Tarjeta';
+}
+
 /** Saca la clave de la pasarela del desglose guardado en el pedido. */
 export function gatewayKeyFromBreakdown(breakdown: unknown): string | null {
   if (!breakdown || typeof breakdown !== 'object') return null;

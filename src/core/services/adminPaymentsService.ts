@@ -1,4 +1,5 @@
 import { fetchAcmeDrinksByOrder, merchantProductsAmount } from './acmeDrinksService';
+import { gatewayKeyFromBreakdown, paymentGatewayLabel, paymentMethodUsed } from '../payments/paymentGateway';
 import { supabase } from '../../integrations/supabase/client';
 import { PortalScopeType } from '../types';
 
@@ -159,7 +160,7 @@ export const adminPaymentsService = {
         .limit(300),
       supabase
         .from('payment_transactions')
-        .select('id, payment_id, transaction_type, amount, status, provider_transaction_id, created_at')
+        .select('id, payment_id, transaction_type, amount, status, provider_transaction_id, response_json, created_at')
         .order('created_at', { ascending: false })
         .limit(500),
       supabase
@@ -194,7 +195,7 @@ export const adminPaymentsService = {
 
     const ordersResult =
       orderIds.length > 0
-        ? await supabase.from('orders').select('id, order_code, merchant_id, branch_id, customer_id, subtotal, products_total, payment_status').in('id', orderIds)
+        ? await supabase.from('orders').select('id, order_code, merchant_id, branch_id, customer_id, subtotal, products_total, payment_status, gateway:pricing_breakdown->gateway').in('id', orderIds)
         : ({ data: [], error: null } as any);
 
     if (ordersResult.error) return { data: null, error: ordersResult.error };
@@ -281,6 +282,16 @@ export const adminPaymentsService = {
         method.payments_count += 1;
       }
 
+      const gatewayKey = gatewayKeyFromBreakdown({ gateway: order?.gateway });
+      const used = paymentMethodUsed({
+        provider: row.provider,
+        gatewayKey,
+        transactions: filteredTransactionRows.filter((tx) => tx.payment_id === row.id),
+      });
+      // La pasarela es asunto de ACME: la tienda solo ve el medio de pago.
+      const gateway = params?.scopeType === 'business' ? null : paymentGatewayLabel({ provider: row.provider });
+      const viaGateway = gateway === 'Culqi' || gateway === 'Izipay' ? gateway : null;
+
       return {
         id: stringOrEmpty(row.id),
         order_id: stringOrEmpty(row.order_id),
@@ -290,7 +301,9 @@ export const adminPaymentsService = {
         branch_label: branchMap.get(stringOrEmpty(order?.branch_id)) || 'Sin sucursal',
         customer_label: profileMap.get(stringOrEmpty(order?.customer_id)) || 'Sin cliente',
         payment_method_id: methodId,
-        payment_method_label: method?.name || 'Sin metodo',
+        payment_method_label: used
+          ? [used, viaGateway].filter(Boolean).join(' · ')
+          : viaGateway || method?.name || 'Sin metodo',
         amount: numberOrZero(row.amount),
         products_amount: merchantProductsOf(stringOrEmpty(row.order_id)),
         currency: stringOrEmpty(row.currency) || 'PEN',

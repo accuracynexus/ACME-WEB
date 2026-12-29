@@ -63,7 +63,7 @@ export function OrdersAdminPage() {
       if (!branchId) return;
       if (!options?.silent) setLoading(true);
       if (!options?.silent) setError(null);
-      const result = await adminOrdersService.fetchOrders(branchId);
+      const result = await adminOrdersService.fetchOrders(branchId, isPlatformAdmin);
       if (!options?.silent) setLoading(false);
       if (result.error) {
         if (!options?.silent) setError(result.error.message);
@@ -71,7 +71,7 @@ export function OrdersAdminPage() {
       }
       setOrders(result.data ?? []);
     },
-    [branchId]
+    [branchId, isPlatformAdmin]
   );
 
   useEffect(() => {
@@ -202,7 +202,8 @@ export function OrdersAdminPage() {
                   const payment = getFinanceStatus(order.payment_status);
                   return (
                     <div style={{ display: 'grid', gap: '6px', justifyItems: 'start' }}>
-                      <span>{order.payment_label}</span>
+                      {/* Con que se pago es asunto de ACME: la tienda solo ve el estado. */}
+                      {isPlatformAdmin ? <span>{order.payment_label}</span> : null}
                       <StatusPill label={payment.label} tone={payment.tone} />
                     </div>
                   );
@@ -216,7 +217,7 @@ export function OrdersAdminPage() {
               {
                 id: 'status',
                 header: 'Estado',
-                render: (order) => <OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} isErrand={order.is_errand} headingToPickupAt={order.heading_to_pickup_at} />,
+                render: (order) => <OrderTrafficLight status={order.status} paymentStatus={order.payment_status} cooking={order.cooking} isErrand={order.is_errand} headingToPickupAt={order.heading_to_pickup_at} />,
               },
               // La tienda ve solo lo de sus productos; el delivery y los
               // cargos de servicio son de ACME y no le corresponden.

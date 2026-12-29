@@ -15,12 +15,12 @@ import { hasDirtyState, serializeDirtyState } from '../../../../core/admin/utils
 import { FieldGroup, SelectField, TextAreaField } from '../../../../components/admin/AdminFields';
 import { TextField } from '../../../../components/ui/TextField';
 import { LogoUploadField } from '../../../../components/shared/LogoUploadField';
-import { getPortalActorLabel, getScopeLabel } from '../../../../core/auth/portalAccess';
+import { getPortalActorLabel, getScopeLabel, hasPlatformRole } from '../../../../core/auth/portalAccess';
 
 const statusOptions = [
   { value: 'active', label: 'Activo' },
   { value: 'inactive', label: 'Inactivo' },
-  { value: 'paused', label: 'Pausado' },
+  { value: 'blocked', label: 'Bloqueado' },
 ];
 
 export function CommercePage() {
@@ -223,9 +223,12 @@ export function CommercePage() {
               disabled={saving}
             />
           </FieldGroup>
+          {/* Dar de alta o baja un negocio es cosa de ACME. */}
+          {hasPlatformRole(portal.roleAssignments, portal.profile) ? (
           <FieldGroup label="Estado operativo">
             <SelectField value={form.status} onChange={(event) => updateField('status', event.target.value)} options={statusOptions} />
           </FieldGroup>
+          ) : null}
         </div>
       </SectionCard>
       <SectionCard title="Gestión operativa" description="Acceso directo a las diferentes áreas maestras que componen este comercio.">

@@ -1,4 +1,6 @@
+import { ReactNode, useContext } from 'react';
 import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { PortalContext } from '../../modules/auth/session/PortalContext';
 import ScrollToTop from '../components/ScrollToTop';
 import { PublicLayout, PortalLayout } from '../layouts';
 import { LoginPage } from '../../modules/auth/login/LoginPage';
@@ -38,7 +40,6 @@ import { DriverTrackingPage } from '../../modules/portal/admin/drivers/DriverTra
 import { PromotionsAdminPage } from '../../modules/portal/admin/promotions/PromotionsAdminPage';
 import { PromotionDetailAdminPage } from '../../modules/portal/admin/promotions/PromotionDetailAdminPage';
 import { MessagesAdminPage } from '../../modules/portal/admin/messages/MessagesAdminPage';
-import { ConversationDetailAdminPage } from '../../modules/portal/admin/messages/ConversationDetailAdminPage';
 import { SettlementsAdminPage } from '../../modules/portal/admin/settlements/SettlementsAdminPage';
 import { MerchantSettlementDetailPage } from '../../modules/portal/admin/settlements/MerchantSettlementDetailPage';
 import { DriverSettlementDetailPage } from '../../modules/portal/admin/settlements/DriverSettlementDetailPage';
@@ -60,6 +61,12 @@ import { BranchOperationalMenuPage } from '../../modules/portal/admin/branch/Bra
 function LegacyOrderRedirect() {
   const { id } = useParams();
   return <Navigate to={`/portal/admin/orders/${id ?? ''}`} replace />;
+}
+
+// Las promociones las publica ACME: la tienda no entra ni con la direccion.
+function PromotionsGuard({ children }: { children: ReactNode }) {
+  const { permissions } = useContext(PortalContext);
+  return permissions.canManagePromotions ? <>{children}</> : <Navigate to="/portal/admin" replace />;
 }
 
 export function AppRouter() {
@@ -135,10 +142,10 @@ export function AppRouter() {
           <Route path="admin/drivers" element={<DriversAdminPage />} />
           <Route path="admin/drivers/tracking" element={<DriverTrackingPage />} />
           <Route path="admin/drivers/:driverId" element={<DriverDetailAdminPage />} />
-          <Route path="admin/promotions" element={<PromotionsAdminPage />} />
-          <Route path="admin/promotions/:promotionId" element={<PromotionDetailAdminPage />} />
+          <Route path="admin/promotions" element={<PromotionsGuard><PromotionsAdminPage /></PromotionsGuard>} />
+          <Route path="admin/promotions/:promotionId" element={<PromotionsGuard><PromotionDetailAdminPage /></PromotionsGuard>} />
           <Route path="admin/messages" element={<MessagesAdminPage />} />
-          <Route path="admin/messages/:conversationId" element={<ConversationDetailAdminPage />} />
+          <Route path="admin/messages/:conversationId" element={<MessagesAdminPage />} />
           <Route path="admin/settlements" element={<SettlementsAdminPage />} />
           <Route path="admin/settlements/merchant/:settlementId" element={<MerchantSettlementDetailPage />} />
           <Route path="admin/settlements/driver/:settlementId" element={<DriverSettlementDetailPage />} />

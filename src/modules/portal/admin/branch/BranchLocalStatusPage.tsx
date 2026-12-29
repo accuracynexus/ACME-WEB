@@ -1,7 +1,7 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
-import { CheckboxField, FieldGroup, TextAreaField } from '../../../../components/admin/AdminFields';
+import { useContext, useEffect, useState } from 'react';
+import { BranchAttentionPanel } from '../../../../components/admin/BranchAttention';
 import { AdminDataTable } from '../../../../components/admin/AdminDataTable';
-import { AdminPageFrame, FormStatusBar, SectionCard, StatusPill } from '../../../../components/admin/AdminScaffold';
+import { AdminPageFrame, SectionCard, StatusPill } from '../../../../components/admin/AdminScaffold';
 import { SectionSkeleton } from '../../../../components/shared/Skeleton';
 import { getPortalActorLabel, getScopeLabel } from '../../../../core/auth/portalAccess';
 import { AppRoutes } from '../../../../core/constants/routes';
@@ -21,11 +21,8 @@ export function BranchLocalStatusPage() {
   const portal = useContext(PortalContext);
   const branchId = portal.currentBranch?.id;
   const [overview, setOverview] = useState<BranchLocalStatusOverview | null>(null);
-  const [form, setForm] = useState<BranchLocalStatusOverview['status'] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const loadData = async () => {
     if (!branchId) return;
@@ -38,31 +35,11 @@ export function BranchLocalStatusPage() {
       return;
     }
     setOverview(result.data ?? null);
-    setForm(result.data?.status ?? null);
   };
 
   useEffect(() => {
     loadData();
   }, [branchId]);
-
-  const dirty = useMemo(() => {
-    if (!overview || !form) return false;
-    return JSON.stringify(overview.status) !== JSON.stringify(form);
-  }, [form, overview]);
-
-  const handleSave = async () => {
-    if (!branchId || !form) return;
-    setSaving(true);
-    setError(null);
-    const result = await adminBranchOperationsService.updateBranchStatus(branchId, form);
-    setSaving(false);
-    if (result.error) {
-      setError(result.error.message);
-      return;
-    }
-    setSuccessMessage('Estado del local actualizado');
-    await loadData();
-  };
 
   if (!branchId) {
     return <div>No hay sucursal activa para operar el local.</div>;
@@ -90,41 +67,11 @@ export function BranchLocalStatusPage() {
     >
       {loading ? (
         <SectionSkeleton lines={5} />
-      ) : !overview || !form ? (
-        <div>No se pudo cargar el estado del local.</div>
+      ) : !overview ? (
+        <div>{error || 'No se pudo cargar el estado del local.'}</div>
       ) : (
         <>
-          <FormStatusBar dirty={dirty} saving={saving} error={error} successMessage={successMessage} />
-
-          <SectionCard title="Control inmediato" description="Gestiona la visibilidad y recepción de pedidos en tiempo real para esta sucursal.">
-            <div className="form-grid" style={{ marginBottom: '24px' }}>
-              <div className="scope-card" style={{ cursor: 'pointer', padding: '16px' }} onClick={() => setForm(c => c ? {...c, is_open: !c.is_open} : c)}>
-                <CheckboxField label="Sucursal abierta al público" checked={form.is_open} onChange={() => {}} />
-              </div>
-              <div className="scope-card" style={{ cursor: 'pointer', padding: '16px' }} onClick={() => setForm(c => c ? {...c, accepting_orders: !c.accepting_orders} : c)}>
-                <CheckboxField label="Recibiendo nuevos pedidos" checked={form.accepting_orders} onChange={() => {}} />
-              </div>
-            </div>
-            
-            <FieldGroup label="Observación operativa / Motivo de pausa" hint="Este mensaje será visible si la sucursal está cerrada o pausada.">
-              <TextAreaField 
-                value={form.pause_reason} 
-                onChange={(event) => setForm((current) => (current ? { ...current, pause_reason: event.target.value } : current))}
-                placeholder="Ej: Estamos en mantenimiento de cocina..."
-              />
-            </FieldGroup>
-
-            <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: '20px' }}>
-              <button type="button" onClick={handleSave} disabled={!dirty || saving} className="btn btn--primary">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '8px' }}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                {saving ? 'Actualizando...' : 'Actualizar estado'}
-              </button>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <StatusPill label={form.is_open ? 'ABIERTA' : 'CERRADA'} tone={form.is_open ? 'success' : 'danger'} />
-                <StatusPill label={form.accepting_orders ? 'RECIBIENDO' : 'PAUSADA'} tone={form.accepting_orders ? 'info' : 'warning'} />
-              </div>
-            </div>
-          </SectionCard>
+          <BranchAttentionPanel merchantId={portal.currentMerchant!.id} branchId={branchId} />
 
           <SectionCard title="Horario operativo" description="La sucursal ve el horario cargado para entender el turno y revisar si hay cierres programados.">
             <AdminDataTable

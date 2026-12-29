@@ -70,3 +70,23 @@ export function sonarCampana(): void {
     osc.stop(fin + 0.02);
   }
 }
+
+/** Mensaje nuevo: tres toques cortos, para no confundirlo con un pedido. */
+export function sonarMensaje(): void {
+  const c = obtenerContexto();
+  if (!c || c.state !== 'running') return;
+
+  [1568, 1175, 1568].forEach((hz, i) => {
+    const osc = c.createOscillator();
+    const vol = c.createGain();
+    const inicio = c.currentTime + i * 0.12;
+    osc.type = 'triangle';
+    osc.frequency.value = hz;
+    vol.gain.setValueAtTime(0.0001, inicio);
+    vol.gain.exponentialRampToValueAtTime(0.25, inicio + 0.015);
+    vol.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.11);
+    osc.connect(vol).connect(c.destination);
+    osc.start(inicio);
+    osc.stop(inicio + 0.13);
+  });
+}

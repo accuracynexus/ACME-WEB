@@ -15,7 +15,7 @@ export interface CourierCulqiOrderPayload {
   telefono_cliente?: string;
   descripcion?: string;
   /** Con "yape" el backend abre Culqi aunque la pasarela activa sea Izipay. */
-  payment_method?: 'card' | 'yape' | 'yape_directo';
+  payment_method?: 'card' | 'yape' | 'yape_directo' | 'culqi';
   /** Solo Yape directo: a nombre de quien esta el Yape del cliente. */
   nombre_pagador_yape?: string;
 }

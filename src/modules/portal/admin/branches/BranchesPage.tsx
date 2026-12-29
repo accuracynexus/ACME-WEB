@@ -6,6 +6,7 @@ import { AdminDataTable } from '../../../../components/admin/AdminDataTable';
 import { SectionSkeleton } from '../../../../components/shared/Skeleton';
 import { ErrorBanner } from '../../../../components/shared/ErrorBanner';
 import { getPortalActorLabel, getScopeLabel } from '../../../../core/auth/portalAccess';
+import { attentionState } from '../../../../core/services/branchAttentionService';
 import { AppRoutes } from '../../../../core/constants/routes';
 import { adminService, BranchAdminSummary } from '../../../../core/services/adminService';
 import { PortalContext } from '../../../auth/session/PortalContext';
@@ -107,11 +108,10 @@ export function BranchesPage() {
                 id: 'status',
                 header: 'Estado operativo',
                 render: (branch) => (
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    <StatusPill label={branch.is_open ? 'Abierta' : 'Cerrada'} tone={branch.is_open ? 'success' : 'danger'} />
-                    <StatusPill label={branch.accepting_orders ? 'Acepta pedidos' : 'Cerrado temporal'} tone={branch.accepting_orders ? 'info' : 'warning'} />
-                    <StatusPill label={branch.status_code || branch.status} tone="neutral" />
-                  </div>
+                  <StatusPill
+                    label={{ open: 'Abierta', paused: 'Pausada', closed: 'Cerrada' }[attentionState(branch)]}
+                    tone={({ open: 'success', paused: 'warning', closed: 'danger' } as const)[attentionState(branch)]}
+                  />
                 ),
               },
               {

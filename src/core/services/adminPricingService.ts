@@ -44,7 +44,7 @@ export interface PricingConfig {
   version: number;
   service_fee: {
     enabled: boolean;
-    base: Array<'products' | 'delivery' | 'multi_store'>;
+    base: Array<'products' | 'product_markup' | 'delivery' | 'multi_store'>;
     tier_by: 'products' | 'base';
     tier_mode: 'whole' | 'progressive';
     tiers: Tier[];

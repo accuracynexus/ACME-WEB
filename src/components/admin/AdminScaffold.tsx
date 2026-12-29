@@ -207,6 +207,9 @@ export function FormStatusBar({
     }
   }, [error]);
 
+  // Los avisos de exito y error ya salen como toast, arriba.
+  if (!dirty && !saving && !error) return null;
+
   return (
     <div
       style={{
@@ -231,6 +234,10 @@ export function FormStatusBar({
 }
 
 /* ——— Admin Page Frame ———————————————————————————— */
+// Datos que la barra superior ya muestra, o que describen el sistema y no el
+// contenido: no vale la pena gastar alto en repetirlos.
+const REDUNDANT_CONTEXT = new Set(["capa", "actor", "perfil", "comercio", "sucursal", "negocio", "operador", "entidad", "modo", "modulos"]);
+
 export function AdminPageFrame({
   title,
   description,
@@ -246,25 +253,29 @@ export function AdminPageFrame({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const chips = contextItems.filter(
+    (item) => !REDUNDANT_CONTEXT.has(item.label.toLowerCase()) && item.value !== "Sin cambios"
+  );
+
   return (
-    <div style={{ display: 'grid', gap: '20px' }}>
-      {/* Breadcrumbs */}
-      <BreadcrumbsBar items={breadcrumbs} />
-
-      {/* Context pills */}
-      {contextItems.length > 0 && <ContextBar items={contextItems} />}
-
-      {/* Title + actions */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '20px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <div style={{ display: 'grid', gap: '6px' }}>
-          <h1 className="page-header__title">{title}</h1>
-          {description && <p className="page-header__desc">{description}</p>}
+    <div className="admin-page" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "12px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ display: "grid", gap: "2px", minWidth: 0 }}>
+          {/* Con dos niveles solo repiten "Admin > titulo". */}
+          {breadcrumbs.length > 2 && <BreadcrumbsBar items={breadcrumbs} />}
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            <h1 className="page-header__title" style={{ fontSize: "22px" }} title={description}>{title}</h1>
+            {chips.map((item) => (
+              <span key={item.label} style={{ display: "inline-flex", gap: "5px", alignItems: "center" }}>
+                {item.label && <span style={{ fontSize: "12px", color: "var(--acme-text-muted)" }}>{item.label}</span>}
+                <StatusPill label={item.value} tone={item.tone} />
+              </span>
+            ))}
+          </div>
         </div>
-        {actions && <div className="btn-group" style={{ flexShrink: 0, justifyContent: 'flex-end' }}>{actions}</div>}
+        {actions && <div className="btn-group" style={{ justifyContent: "flex-end", flexWrap: "wrap" }}>{actions}</div>}
       </div>
-
-      {/* Content */}
-      <div style={{ display: 'grid', gap: '20px' }}>{children}</div>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "12px" }}>{children}</div>
     </div>
   );
 }

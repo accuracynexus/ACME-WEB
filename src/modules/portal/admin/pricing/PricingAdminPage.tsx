@@ -1,3 +1,5 @@
+import { DriverBonusCard } from '../../../../components/admin/DriverBonusCard';
+import type { DriverPay } from '../../../../core/services/driverPayService';
 import { ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AdminPageFrame, SectionCard, StatusPill } from '../../../../components/admin/AdminScaffold';
 import { AdminTabs } from '../../../../components/admin/AdminTabs';
@@ -142,7 +144,7 @@ interface ItemSim {
   exempt: boolean;
 }
 
-function TarjetaResultado({ r }: { r: SimResult }) {
+function TarjetaResultado({ r, comision, condicion, bono, recargo }: { r: SimResult; comision: number; condicion: number; bono: number; recargo: number }) {
   if (r.error) {
     return (
       <div className="cobros-resultado cobros-resultado--error">
@@ -151,18 +153,73 @@ function TarjetaResultado({ r }: { r: SimResult }) {
       </div>
     );
   }
+  // El servidor entrega junto lo de ACME y lo del repartidor: aqui se separan
+  // con la misma regla que se guarda en el pedido (comision sobre el envio).
+  // El recargo por lluvia viaja sumado al envio: no entra en la comision.
+  const conRecargo = r.delivery_fee + r.multi_store_surcharge;
+  const elRecargo = conRecargo > 0 ? recargo : 0;
+  const envio = conRecargo - elRecargo;
+  const delRepartidor = Math.round(envio * comision * 100) / 100;
+  // El bono lo paga ACME; sin envio (recojo) no hay repartidor.
+  const elBono = envio > 0 ? bono : 0;
+  const paraAcme = Math.round((r.acme_net - delRepartidor - elBono) * 100) / 100;
+  const reparto = [
+    { key: 'local', quien: 'Local', nota: 'Su precio', monto: r.products },
+    { key: 'driver', quien: 'Repartidor', nota: `${Math.round(comision * 100)}% del envío${elBono > 0 ? ` + bono ${soles(elBono)}` : ''}${r.tip > 0 ? ' + propina' : ''}`, monto: delRepartidor + elBono + r.tip },
+    { key: 'acme', quien: 'ACME', nota: paraAcme < 0 ? 'Pierde en este pedido' : 'Lo que le queda', monto: paraAcme },
+    { key: 'sunat', quien: 'SUNAT', nota: r.igv_added ? 'IGV sumado encima' : 'IGV incluido en los precios', monto: r.igv_amount },
+    { key: 'pasarela', quien: 'Pasarela', nota: 'Lo que descuenta', monto: r.gateway_cost },
+  ].filter((p) => p.monto !== 0);
+
+  // La cuenta de ACME paso a paso: lo que entra menos lo que sale.
+  const cuentaAcme = [
+    { texto: `${Math.round(condicion * 1000) / 10}% de productos`, monto: r.product_markup },
+    { texto: `${Math.round((1 - comision) * 100)}% del envío`, monto: envio - delRepartidor },
+    { texto: 'Recargo por lluvia', monto: elRecargo },
+    { texto: 'Tarifa de servicio', monto: r.service_fee },
+    { texto: 'Comisión de pago cobrada', monto: r.gateway_fee },
+    { texto: 'Bono al repartidor', monto: -elBono },
+    { texto: 'IGV de lo de ACME', monto: r.igv_added ? 0 : -r.igv_amount },
+    { texto: 'Pasarela', monto: -r.gateway_cost },
+  ].filter((p) => Math.abs(p.monto) >= 0.005);
+
+  // De que esta hecho cada monto que ve el cliente.
+  const tarifa = r.concepts.find((c) => c.key === 'service_fee');
+  const partes: Partial<Record<ClientGroup, string[]>> = {};
+  if (r.product_markup > 0) {
+    partes.producto = [`Precio del local ${soles(r.products)}`, `+ ${Math.round(condicion * 1000) / 10}% de ACME ${soles(r.product_markup)}`];
+  }
+  if (elRecargo > 0) partes.envio = [`Incluye recargo por lluvia ${soles(elRecargo)}${r.igv_added ? ' + IGV' : ''}`];
+  const comisionCliente = r.client_groups.find((g) => g.key === 'comision')?.amount ?? 0;
+  if (tarifa && tarifa.amount > 0) {
+    const igv = Math.round((comisionCliente - r.service_fee - r.gateway_fee) * 100) / 100;
+    partes.comision = [
+      `${tarifa.label}: ${soles(tarifa.amount)}`,
+      ...(igv > 0 ? [`IGV de la tarifa: ${soles(igv)}`] : []),
+      ...(r.gateway_fee > 0 ? [`Comisión de pago: ${soles(r.gateway_fee)}`] : []),
+    ];
+  }
+
   return (
     <div className="cobros-resultado">
-      <h3>{r.label}</h3>
+      <header className="cobros-resultado__cab">
+        <h3>{r.label}</h3>
+        <strong>{soles(r.total)}</strong>
+      </header>
+
       <div className="cobros-cliente">
         <span className="cobros-etiqueta">Lo que ve el cliente</span>
         {r.client_groups.map((g) => (
-          <div key={g.key} className="cobros-linea">
-            <span>
-              {g.label}
-              {r.client_group_details[g.key]?.length > 1 ? <em> · {r.client_group_details[g.key].join(' + ')}</em> : null}
-            </span>
-            <strong>{soles(g.amount)}</strong>
+          <div key={g.key}>
+            <div className="cobros-linea">
+              <span>{g.label}</span>
+              <strong>{soles(g.amount)}</strong>
+            </div>
+            {partes[g.key]?.map((parte) => (
+              <small key={parte} className="cobros-parte">
+                {parte}
+              </small>
+            ))}
           </div>
         ))}
         {r.tip > 0 ? (
@@ -176,36 +233,77 @@ function TarjetaResultado({ r }: { r: SimResult }) {
           <strong>{soles(r.total)}</strong>
         </div>
       </div>
-      <details className="cobros-interno" open>
-        <summary>Desglose interno (solo gerente)</summary>
+
+      <div>
+        <span className="cobros-etiqueta">A dónde va el dinero</span>
+        {reparto.map((p) => (
+          <div key={p.key} className={`cobros-reparto cobros-reparto--${p.key}${p.monto < 0 ? ' cobros-reparto--pierde' : ''}`}>
+            <span className="cobros-reparto__punto" aria-hidden="true" />
+            <span>
+              {p.quien}
+              <em>{p.nota}</em>
+            </span>
+            <strong>{soles(p.monto)}</strong>
+          </div>
+        ))}
+        <div className="cobros-cuenta">
+          <span className="cobros-etiqueta">Cómo sale lo de ACME</span>
+          {cuentaAcme.map((p) => (
+            <div key={p.texto} className="cobros-cuenta__linea">
+              <span>{p.texto}</span>
+              <span>
+                {p.monto > 0 ? '+' : '−'} {soles(Math.abs(p.monto))}
+              </span>
+            </div>
+          ))}
+          <div className="cobros-cuenta__linea cobros-cuenta__linea--total">
+            <span>Le queda</span>
+            <span>{soles(paraAcme)}</span>
+          </div>
+        </div>
+      </div>
+
+      <details className="cobros-interno">
+        <summary>De dónde sale cada cobro</summary>
         {r.concepts
           .filter((c) => c.amount > 0)
           .map((c) => (
             <div key={c.key} className="cobros-linea cobros-linea--chica">
-              <span>
-                {c.label}
-                <em> → {c.to}</em>
-              </span>
+              <span>{c.label}</span>
               <span>{soles(c.amount)}</span>
             </div>
           ))}
-        <span className="cobros-etiqueta" style={{ marginTop: 10 }}>
-          Quién recibe qué
-        </span>
-        {r.payout
-          .filter((p) => p.amount !== 0)
-          .map((p) => (
-            <div key={p.to} className={`cobros-linea cobros-linea--chica${p.to.startsWith('ACME') ? ' cobros-linea--acme' : ''}`}>
-              <span>{p.to}</span>
-              <strong>{soles(p.amount)}</strong>
-            </div>
-          ))}
         <Nota>
-          Comisión cobrada {soles(r.gateway_fee)} · la pasarela descuenta {soles(r.gateway_cost)} · a ACME le {r.acme_gateway_margin >= 0 ? 'queda' : 'cuesta'}{' '}
-          {soles(Math.abs(r.acme_gateway_margin))}.
+          {r.gateway_fee > 0
+            ? `Comisión de pago cobrada al cliente ${soles(r.gateway_fee)}; la pasarela descuenta ${soles(r.gateway_cost)}.`
+            : `El cliente no paga comisión de pago: los ${soles(r.gateway_cost)} de la pasarela los asume ACME.`}
         </Nota>
       </details>
     </div>
+  );
+}
+
+/** Sube o baja de golpe los precios de envio que estan por debajo de un tope. */
+function AjusteEnBloque({ draft, applied, onApply }: { draft: PricingConfig; applied: boolean; onApply: (delta: number, below: number) => void }) {
+  const [delta, setDelta] = useState(-1);
+  const [below, setBelow] = useState(11);
+  const points = draft.delivery.sector_pricing.points;
+  const affected = points.filter((p) => p.fee < below).length;
+
+  return (
+    <SectionCard title="Ajuste en bloque" description="Cambia todos los precios de envío menores que el tope (mapa, centro, zonas y fuera de ciudad). Revisa y luego pulsa Guardar cambios.">
+      <Fila>
+        <FieldGroup label="Sumar o restar (S/)" hint="-1 = un sol menos.">
+          <input className="cobros-texto" type="number" step={0.5} value={delta} onChange={(e) => setDelta(Number(e.target.value))} />
+        </FieldGroup>
+        <FieldGroup label="Solo precios menores de (S/)">
+          <input className="cobros-texto" type="number" step={0.5} value={below} onChange={(e) => setBelow(Number(e.target.value))} />
+        </FieldGroup>
+      </Fila>
+      <button type="button" className="btn btn--secondary" disabled={applied || !delta} onClick={() => onApply(delta, below)}>
+        {applied ? 'Aplicado: falta guardar' : `Aplicar a ${affected} de ${points.length} puntos`}
+      </button>
+    </SectionCard>
   );
 }
 
@@ -230,6 +328,22 @@ function Simulador({
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
+  const [comision, setComision] = useState(0.65);
+  const [conBono, setConBono] = useState(false);
+  const [montoBono, setMontoBono] = useState(3);
+  // Lo que esta activado de verdad manda al abrir y al usar el boton.
+  const alCambiarBono = useCallback((p: DriverPay) => {
+    setComision(p.commission_rate);
+    setMontoBono(p.bonus.amount);
+    setConBono(p.bonus.active);
+  }, []);
+  const tarifaSinCondicion =
+    draft.service_fee.enabled && draft.product_markup.rate > 0 && !draft.service_fee.base.includes('product_markup');
+
+  const [clientePaga, setClientePaga] = useState(false);
+  // Recargo por lluvia: el bono mas S/ 0.50. Solo en la simulacion.
+  const recargo = conBono && clientePaga && modoEnvio !== 'pickup' ? montoBono + 0.5 : 0;
+
   const branch = branches.find((b) => b.id === branchId);
   const origen = branch && branch.lat != null && branch.lng != null ? { lat: branch.lat, lng: branch.lng } : null;
   const negocios = useMemo(() => {
@@ -243,21 +357,32 @@ function Simulador({
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       setCargando(true);
+      const pedido = {
+          config: draft,
+          items: items.map((i) => ({ ...i, merchant_id: i.merchant_id || (branch?.merchant_id ?? null) })),
+          delivery_fee: modoEnvio === 'manual' ? envio : null,
+          origin: modoEnvio === 'mapa' ? origen : null,
+          destination: modoEnvio === 'mapa' ? destino : null,
+          branch_count: locales,
+          tip: propina,
+          fulfillment_type: modoEnvio === 'pickup' ? ('pickup' as const) : ('delivery' as const),
+          service_type: express ? ('express' as const) : ('normal' as const),
+        };
       adminPricingService
-        .simulate(
-          {
-            config: draft,
-            items: items.map((i) => ({ ...i, merchant_id: i.merchant_id || (branch?.merchant_id ?? null) })),
-            delivery_fee: modoEnvio === 'manual' ? envio : null,
-            origin: modoEnvio === 'mapa' ? origen : null,
-            destination: modoEnvio === 'mapa' ? destino : null,
-            branch_count: locales,
-            tip: propina,
-            fulfillment_type: modoEnvio === 'pickup' ? 'pickup' : 'delivery',
-            service_type: express ? 'express' : 'normal',
-          },
-          ctrl.signal,
-        )
+        .simulate(pedido, ctrl.signal)
+        .then(async (r) => {
+          if (!recargo) return r;
+          // Con 2 o mas locales el servidor recarga el envio: se descuenta para
+          // que al cliente le llegue exactamente el recargo.
+          const uno = r.results.find((x) => !x.error);
+          const base = uno?.delivery_fee ?? 0;
+          const porLocales = base > 0 ? (uno?.multi_store_surcharge ?? 0) / base : 0;
+          const conRecargo = await adminPricingService.simulate(
+            { ...pedido, delivery_fee: base + recargo / (1 + porLocales), origin: null, destination: null },
+            ctrl.signal,
+          );
+          return { ...conRecargo, delivery: r.delivery };
+        })
         .then((r) => {
           setRes(r);
           setError(null);
@@ -271,12 +396,14 @@ function Simulador({
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [draft, items, modoEnvio, envio, origen?.lat, origen?.lng, destino, locales, propina, express, branch?.merchant_id]);
+  }, [draft, items, modoEnvio, envio, origen?.lat, origen?.lng, destino, locales, propina, express, branch?.merchant_id, recargo]);
 
   const cambiarItem = (i: number, cambio: Partial<ItemSim>) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
 
   return (
     <div className="cobros-sim">
+      <DriverBonusCard onChange={alCambiarBono} />
+
       <SectionCard title="Pedido de prueba" description="Simula con los cambios que tienes en pantalla, aunque todavía no los guardes.">
         <div className="cobros-tabla">
           <div className="cobros-tabla__cab">
@@ -342,6 +469,17 @@ function Simulador({
           <Bloque label="Servicio">
             <CheckboxField label="Express" checked={express} onChange={(e) => setExpress(e.target.checked)} />
           </Bloque>
+          <Bloque label="Solo en esta prueba" hint="No activa nada ni cobra a nadie.">
+            <CheckboxField label={`Con bono de ${soles(montoBono)}`} checked={conBono} onChange={(e) => setConBono(e.target.checked)} />
+            <CheckboxField
+              label={`El cliente paga recargo de ${soles(montoBono + 0.5)}`}
+              checked={clientePaga}
+              onChange={(e) => {
+                setClientePaga(e.target.checked);
+                if (e.target.checked) setConBono(true);
+              }}
+            />
+          </Bloque>
         </Fila>
         {modoEnvio === 'mapa' ? (
           <>
@@ -368,9 +506,18 @@ function Simulador({
       </SectionCard>
 
       {error ? <div className="account-alert account-alert--error">{error}</div> : null}
+      {tarifaSinCondicion ? (
+        <div className="account-alert account-alert--warning">
+          <span>
+          La tarifa de servicio se está calculando sobre el precio <strong>sin</strong> la condición en productos. Para
+          calcularla sobre el precio que ve el cliente, publica el servidor de pagos y usa «Aplicar estos valores» en la
+          pestaña de tarifa.
+          </span>
+        </div>
+      ) : null}
       {modoEnvio === 'mapa' && !destino ? <Nota>Marca el destino en el mapa para ver el precio.</Nota> : null}
       <div className={`cobros-resultados${cargando ? ' cobros-resultados--cargando' : ''}`}>
-        {res?.results.map((r) => <TarjetaResultado key={r.method} r={r} />)}
+        {res?.results.map((r) => <TarjetaResultado key={r.method} r={r} comision={comision} condicion={draft.product_markup.rate} bono={conBono ? montoBono : 0} recargo={recargo} />)}
       </div>
     </div>
   );
@@ -509,6 +656,7 @@ export function PricingAdminPage() {
   const [nuevaCategoria, setNuevaCategoria] = useState('');
   const [negocioNuevo, setNegocioNuevo] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [ajustado, setAjustado] = useState(false);
   const [historialClave, setHistorialClave] = useState(0);
   const primera = useRef(true);
 
@@ -543,6 +691,11 @@ export function PricingAdminPage() {
 
   const sectores = useMemoSectores(draft);
 
+  // Evita restar dos veces sobre el mismo borrador.
+  useEffect(() => {
+    if (!sucio) setAjustado(false);
+  }, [sucio]);
+
   if (portal.currentScopeType !== 'platform') {
     return <div>Esta vista es solo para administradores de ACME.</div>;
   }
@@ -574,6 +727,47 @@ export function PricingAdminPage() {
   };
 
   const coverage = datos?.coverage?.points ?? [];
+  const ajustarEnvios = (delta: number, below: number) => {
+    const next = (fee: number) => (fee < below ? Math.max(0, Math.round((fee + delta) * 100) / 100) : fee);
+    editar((c) => {
+      const d = c.delivery;
+      d.sector_pricing.center_fee = next(d.sector_pricing.center_fee);
+      d.sector_pricing.points.forEach((p) => void (p.fee = next(p.fee)));
+      d.zones.forEach((z) => void (z.base_fee = next(z.base_fee)));
+      d.outside_city.base_fee = next(d.outside_city.base_fee);
+    });
+    setAjustado(true);
+    setMotivo(`Envios menores de S/ ${below}: ${delta > 0 ? '+' : ''}${delta}`);
+  };
+
+  const aplicarTarifaNueva = () => {
+    editar((c) => {
+      c.product_markup.rate = 0.15;
+      c.product_markup.fixed_per_unit = 0;
+      // Los precios ya incluyen IGV y la comision de pago la asume ACME.
+      c.igv.mode = 'included';
+      Object.assign(c.igv.applies_to, { delivery: true, multi_store: true, service_fee: true, product_markup: true });
+      Object.values(c.gateways).forEach((g) => {
+        if (typeof g === 'object') g.mode = 'absorb';
+      });
+      c.display.labels.comision = 'Tarifa de servicio';
+      Object.assign(c.service_fee, {
+        enabled: true,
+        base: ['products', 'product_markup'],
+        tier_by: 'base',
+        tier_mode: 'whole',
+        tiers: [
+          { up_to: 100, rate: 0.022 },
+          { up_to: null, rate: 0.018 },
+        ],
+        fixed: 0,
+        min: 0,
+      });
+      if (!c.service_fee.exempt_categories.includes('Bebidas ACME')) c.service_fee.exempt_categories.push('Bebidas ACME');
+    });
+    setMotivo('15% en productos y tarifa de servicio 2.2% / 1.8%');
+  };
+
   const costos = datos?.gateway_costs;
 
   return (
@@ -659,6 +853,12 @@ export function PricingAdminPage() {
           {pestana === 'simulador' ? <Simulador draft={draft} coverage={coverage} branches={branches} /> : null}
 
           {pestana === 'tarifa' ? (
+            <>
+            <SectionCard title="Tarifa 2.2% / 1.8% + 15% en productos" description="Productos con 15% más (menos Bebidas ACME). Tarifa de servicio de 2.2% hasta S/ 100 y 1.8% por encima, sobre ese precio. Revisa y pulsa Guardar cambios.">
+              <button type="button" className="btn btn--secondary" onClick={aplicarTarifaNueva}>
+                Aplicar estos valores
+              </button>
+            </SectionCard>
             <SectionCard title="Tarifa de servicio" description="Lo que ACME cobra por comprar con la app. Elige sobre qué monto se calcula y sus porcentajes.">
               <CheckboxField label="Cobrar tarifa de servicio" checked={draft.service_fee.enabled} onChange={(e) => editar((c) => void (c.service_fee.enabled = e.target.checked))} />
               <Bloque label="Se calcula sobre" hint="Puedes marcar varios: por ejemplo, productos y envío.">
@@ -666,6 +866,7 @@ export function PricingAdminPage() {
                   {(
                     [
                       ['products', 'Los productos'],
+                      ['product_markup', 'La condición en productos (el 15%)'],
                       ['delivery', 'El envío de la moto'],
                       ['multi_store', 'El recargo por varios locales'],
                     ] as const
@@ -801,6 +1002,7 @@ export function PricingAdminPage() {
               />
               <Grupo value={draft.service_fee.group} onChange={(v) => editar((c) => void (c.service_fee.group = v))} />
             </SectionCard>
+            </>
           ) : null}
 
           {pestana === 'productos' ? (
@@ -891,6 +1093,7 @@ export function PricingAdminPage() {
 
           {pestana === 'envio' ? (
             <>
+              <AjusteEnBloque draft={draft} applied={ajustado} onApply={ajustarEnvios} />
               <SectionCard
                 title="Precio de envío por partes del mapa"
                 description="Cada número es un punto de referencia con su precio. El cliente paga el del punto más cercano; si el local está en una zona más cara, se cobra el mayor."

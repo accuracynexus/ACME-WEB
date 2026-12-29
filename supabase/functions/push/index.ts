@@ -39,6 +39,7 @@ const POSE: Record<string, string> = {
   on_the_way: "moto",
   cerca: "saludando",
   llego: "tocando_puerta",
+  mensaje: "saludando",
   ultimosMinutos: "buscando",
   delivered: "celebrando",
   cancelled: "disculpa",
@@ -49,6 +50,10 @@ const POSE: Record<string, string> = {
   pausado: "explicando",
   propina: "celebrando",
   cancelado: "disculpa",
+  // Local (modo empresa de la app de clientes)
+  pedido_local: "paquete",
+  cancelado_local: "disculpa",
+  mensaje_local: "saludando",
 };
 
 /** Con la app cerrada, Android descarga la imagen de aqui. */
@@ -116,7 +121,7 @@ const TEXTO_RECOJO: Record<string, [string, string] | null> = {
   picked_up: ["Paquete recogido", "El repartidor ya tiene tu paquete."],
   on_the_way: ["En camino a entregar", "Va hacia el punto de entrega."],
   delivered: ["Paquete entregado", "Cuéntanos cómo te atendió el repartidor."],
-  llego: ["El repartidor llegó", "Está en el punto de entrega y espera 10 minutos."],
+  llego: ["El repartidor llegó", "Está en el punto de entrega y espera 5 minutos."],
   ultimosMinutos: ["Quedan 2 minutos", "Avisa a quien recibe el paquete."],
 };
 
@@ -166,9 +171,18 @@ async function texto(a: Aviso): Promise<[string, string] | null> {
           ? "El repartidor está por llegar. Ve saliendo."
           : `El repartidor llega en unos ${eta} min. Ve saliendo.`];
     case "llego":
-      return ["🔔 ¡El repartidor llegó!", "Está en tu puerta y te espera 10 minutos."];
+      return ["🔔 ¡El repartidor llegó!", "Está en tu puerta y te espera 5 minutos."];
     case "ultimosMinutos":
       return ["⏳ Te quedan 2 minutos", "El repartidor está por irse. Sal a recibir tu pedido."];
+    case "pedido_local":
+      return await esRecojo(a.order_id)
+        ? ["🛵 ¡Nuevo recojo!", `Recojo #${a.order_code}. Ábrelo para aceptarlo.`]
+        : ["🔔 ¡Nuevo pedido!", `Pedido #${a.order_code}. Ábrelo para aceptarlo.`];
+    case "cancelado_local":
+      return ["Pedido cancelado", `El pedido #${a.order_code} se canceló. No lo prepares.`];
+    case "mensaje":
+    case "mensaje_local":
+      return ["💬 Mensaje nuevo", `Te escribieron por el pedido #${a.order_code}.`];
     case "oferta":
       return ["🛵 Nuevo pedido", `Pedido #${a.order_code}`];
     case "esperando":
@@ -189,9 +203,20 @@ async function texto(a: Aviso): Promise<[string, string] | null> {
 /** Debe coincidir con el `tag` de la notificacion local: asi no salen dobles. */
 function etiqueta(a: Aviso): string {
   if (a.app === "driver") return `${a.kind}:#${a.order_code}`;
+  if (a.kind === "mensaje_local") return `${a.order_id}:mensaje`;
+  // Con su propia etiqueta: al callar la alarma, la app quita la de
+  // `pedido_local` y no debe llevarse este aviso.
+  if (a.kind === "cancelado_local") return `${a.order_id}:cancelled`;
   // Salir a recoger no cambia el estado: la app avisa con el tag de `driver_accepted`.
   const clase = a.kind === "sin_pago" ? "cancelled" : a.kind === "va_a_recoger" ? "driver_accepted" : a.kind;
   return `${a.order_id}:${clase}`;
+}
+
+/** Canal de Android: tiene que existir en la app, con el mismo nombre. */
+function canal(a: Aviso): string {
+  if (a.app === "driver") return "acme_driver_orders";
+  // Pedido nuevo del local: su canal suena como alarma.
+  return a.kind === "pedido_local" ? "business_new_order" : "order_status";
 }
 
 async function enviar(a: Aviso): Promise<void> {
@@ -227,7 +252,7 @@ async function enviar(a: Aviso): Promise<void> {
               // Una oferta vieja ya no se puede aceptar.
               ttl: a.kind === "oferta" ? "60s" : "900s",
               notification: {
-                channel_id: a.app === "client" ? "order_status" : "acme_driver_orders",
+                channel_id: canal(a),
                 tag: etiqueta(a),
                 image: imagen(a),
                 color: "#6335BB",

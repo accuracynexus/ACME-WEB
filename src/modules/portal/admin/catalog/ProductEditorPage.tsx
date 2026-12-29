@@ -293,22 +293,12 @@ export function ProductEditorPage() {
                 </div>
               </SectionCard>
 
-              <SectionCard title="Precio y empaque" description="Montos en soles.">
+              <SectionCard title="Precio" description="En soles.">
                 <div className="pe-grid">
-                  <FieldGroup label="Precio base">
+                  <FieldGroup label="Precio (costo base + empaque)" hint="Un solo monto: el costo base del producto más el costo de su empaque (táper, bolsa o caja).">
                     <div className="pe-money">
                       <span className="pe-money__prefix">S/</span>
                       <NumberField value={form.base_price} placeholder="0.00" onChange={(event) => updateField('base_price', event.target.value)} />
-                    </div>
-                  </FieldGroup>
-                  <FieldGroup label="Costo de empaque" hint="Taper, bolsa o caja que lleva en delivery. Pon 0 si no lleva.">
-                    <div className="pe-money">
-                      <span className="pe-money__prefix">S/</span>
-                      <NumberField
-                        value={form.packaging_cost}
-                        placeholder="0.00"
-                        onChange={(event) => updateField('packaging_cost', event.target.value)}
-                      />
                     </div>
                   </FieldGroup>
                   <FieldGroup label="Orden en el menu" hint="Los numeros menores salen primero.">

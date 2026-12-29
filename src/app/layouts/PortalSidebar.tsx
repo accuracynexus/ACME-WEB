@@ -5,7 +5,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { PortalContext } from '../../modules/auth/session/PortalContext';
 import { adminModuleGroups } from '../../core/admin/contracts';
 import { getEnabledAdminModules } from '../../core/admin/registry/moduleRegistry';
-import { getScopeLabel } from '../../core/auth/portalAccess';
+import { canAccessAdminModule, getScopeLabel } from '../../core/auth/portalAccess';
 import { useLogout } from '../../core/auth/useLogout';
 import { AppRoutes } from '../../core/constants/routes';
 import { usePromoOffer } from '../../modules/portal/promo-offer/promoOffer';
@@ -27,7 +27,7 @@ export function PortalSidebar({ onItemClick, isMinimized, onToggleMinimize }: Po
     scopeType: portal.currentScopeType,
     hasMerchant: !!portal.currentMerchant,
     hasBranch: !!portal.currentBranch,
-  });
+  }).filter((module) => canAccessAdminModule(module.id, portal.permissions));
 
   const groupedModules = adminModuleGroups
     .map((group) => ({

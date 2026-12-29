@@ -9,6 +9,8 @@ import {
 import { usePublicStore } from '../store/PublicStoreContext';
 import './MarketplacePage.css';
 
+import { isExemptCategory, shownPrice } from '../../../core/services/catalogMarkup';
+
 function formatMoney(value: number, currency = 'PEN') {
   return new Intl.NumberFormat('es-PE', {
     style: 'currency',
@@ -304,13 +306,19 @@ export function MarketplacePage() {
       })
     : [];
 
+  const isExempt = (product: PublicMarketplaceProduct) =>
+    isExemptCategory(publicStore.markup, activeMerchant?.categories.find((category) => category.id === product.category_id)?.name ?? '');
+  /** Precio de catalogo: el del local mas la condicion de ACME. units 0 = adicional. */
+  const shown = (product: PublicMarketplaceProduct, amount: number, units = 1) =>
+    shownPrice(publicStore.markup, amount, activeMerchant?.id ?? '', isExempt(product), units);
+
   const selectedTotal = selectedProduct
-    ? (priceForBranch(selectedProduct, activeBranch?.id ?? null) +
+    ? (shown(selectedProduct, priceForBranch(selectedProduct, activeBranch?.id ?? null)) +
         selectedProduct.modifier_groups.reduce(
           (sum, group) =>
             sum +
             (selectedOptions[group.id] ?? []).reduce(
-              (inner, optionId) => inner + (group.options.find((option) => option.id === optionId)?.price_delta ?? 0),
+              (inner, optionId) => inner + shown(selectedProduct, group.options.find((option) => option.id === optionId)?.price_delta ?? 0, 0),
               0
             ),
           0
@@ -348,6 +356,7 @@ export function MarketplacePage() {
       quantity,
       notes: productNotes.trim(),
       modifiers,
+      exempt: isExempt(selectedProduct),
     });
     if (!added) return;
 
@@ -468,7 +477,7 @@ export function MarketplacePage() {
                           <div className="mp-dish__body">
                             <strong className="mp-dish__name">{product.name}</strong>
                             {product.description ? <p className="mp-dish__desc">{product.description}</p> : null}
-                            <span className="mp-dish__price">{formatMoney(priceForBranch(product, activeBranch?.id ?? null))}</span>
+                            <span className="mp-dish__price">{formatMoney(shown(product, priceForBranch(product, activeBranch?.id ?? null)))}</span>
                           </div>
                           <div
                             className="mp-dish__img"
@@ -511,7 +520,7 @@ export function MarketplacePage() {
               <div className="mp-modal__body">
                 <h3>{selectedProduct.name}</h3>
                 {selectedProduct.description ? <p className="mp-modal__desc">{selectedProduct.description}</p> : null}
-                <span className="mp-modal__price">{formatMoney(priceForBranch(selectedProduct, activeBranch.id))}</span>
+                <span className="mp-modal__price">{formatMoney(shown(selectedProduct, priceForBranch(selectedProduct, activeBranch.id)))}</span>
 
                 {selectedProduct.modifier_groups.map((group) => {
                   const max = Math.max(1, group.max_select);
@@ -538,7 +547,7 @@ export function MarketplacePage() {
                           >
                             <span className={max === 1 ? 'mp-opt__radio' : 'mp-opt__check'} />
                             <span className="mp-opt__name">{option.name}</span>
-                            <span className="mp-opt__price">{option.price_delta > 0 ? `+${formatMoney(option.price_delta)}` : ''}</span>
+                            <span className="mp-opt__price">{option.price_delta > 0 ? `+${formatMoney(shown(selectedProduct, option.price_delta, 0))}` : ''}</span>
                           </button>
                         );
                       })}

@@ -1,5 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { adminOrdersService } from '../../../core/services/adminOrdersService';
+import { PrepTimePicker } from '../admin/orders/PrepTimePicker';
 import { AppRoutes } from '../../../core/constants/routes';
 import { PortalContext } from '../../auth/session/PortalContext';
 import { incomingOrdersService, type IncomingOrder } from '../../../core/services/incomingOrdersService';
@@ -57,6 +59,8 @@ export function IncomingOrderAlert() {
 
   const [reducido, setReducido] = useState(false);
   const [aceptando, setAceptando] = useState<string | null>(null);
+  /** Pedido para el que se esta preguntando el tiempo de preparacion. */
+  const [pidiendoTiempo, setPidiendoTiempo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mudo, setMudo] = useState(() => sonidoBloqueado());
 
@@ -113,10 +117,12 @@ export function IncomingOrderAlert() {
     navigate(AppRoutes.portal.admin.orderDetail.replace(':orderId', o.id));
   };
 
-  const aceptar = async (o: IncomingOrder) => {
+  const aceptar = async (o: IncomingOrder, minutos?: number) => {
     setAceptando(o.id);
     setError(null);
-    const { error: err } = await incomingOrdersService.accept(o.id);
+    const { error: err } = minutos
+      ? await adminOrdersService.advanceMerchantStep(o.id, 'accept', minutos)
+      : await incomingOrdersService.accept(o.id);
     setAceptando(null);
     if (err) {
       setError('No se pudo aceptar el pedido. Revisa tu conexión e inténtalo de nuevo.');
@@ -235,7 +241,11 @@ export function IncomingOrderAlert() {
           </button>
         )}
 
-        <div className="pedido-aviso__acciones">
+        {pidiendoTiempo === pedido.id ? (
+          <PrepTimePicker busy={aceptando === pedido.id} onCancel={() => setPidiendoTiempo(null)} onPick={(minutos) => aceptar(pedido, minutos)} />
+        ) : null}
+
+        <div className="pedido-aviso__acciones" style={pidiendoTiempo === pedido.id ? { display: 'none' } : undefined}>
           <button
             type="button"
             className="pedido-aviso__btn pedido-aviso__btn--ghost"
@@ -246,7 +256,8 @@ export function IncomingOrderAlert() {
           <button
             type="button"
             className="pedido-aviso__btn pedido-aviso__btn--principal"
-            onClick={() => aceptar(pedido)}
+            // Los recojos y lo que falta cobrar se aceptan como antes, sin tiempo.
+            onClick={() => (!recojo && pagado ? setPidiendoTiempo(pedido.id) : aceptar(pedido))}
             disabled={aceptando === pedido.id}
           >
             {aceptando === pedido.id ? 'Aceptando…' : recojo ? 'Aceptar recojo' : 'Aceptar y preparar'}

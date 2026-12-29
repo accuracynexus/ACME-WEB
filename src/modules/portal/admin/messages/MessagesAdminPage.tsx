@@ -1,412 +1,256 @@
-import { useContext, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { AdminSearchBar } from '../../../../components/admin/AdminSearchBar';
-import { FieldGroup, SelectField, TextAreaField } from '../../../../components/admin/AdminFields';
-import { AdminDataTable } from '../../../../components/admin/AdminDataTable';
-import { AdminModalForm } from '../../../../components/admin/AdminModalForm';
-import { AdminPageFrame, FormStatusBar, SectionCard, StatusPill } from '../../../../components/admin/AdminScaffold';
+import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ErrorBanner } from '../../../../components/shared/ErrorBanner';
 import { SectionSkeleton } from '../../../../components/shared/Skeleton';
-import { TextField } from '../../../../components/ui/TextField';
-import { getPortalActorLabel, getScopeLabel } from '../../../../core/auth/portalAccess';
 import { AppRoutes } from '../../../../core/constants/routes';
-import { adminMessagesService, ConversationCreateForm, MessagesOverview, NotificationOverviewRecord } from '../../../../core/services/adminMessagesService';
+import { belongsToChannel, orderChatService, type ChatChannel, type ChatMessage, type ChatThread } from '../../../../core/services/orderChatService';
+import { supabase } from '../../../../integrations/supabase/client';
 import { PortalContext } from '../../../auth/session/PortalContext';
-import { IconPlus } from '../../../../components/admin/AdminIcons';
+import { CHAT_CHANGED } from './ChatNotifier';
+import './ChatPage.css';
 
-function formatDateTime(value: string) {
-  if (!value) return 'Sin fecha';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
-}
+const CHANNEL_LABEL: Record<ChatChannel, string> = {
+  customer_store: 'Cliente',
+  driver_store: 'Repartidor',
+  customer_driver: 'Cliente ↔ Repartidor',
+};
 
-function getStatusTone(status: string) {
-  const normalized = status.trim().toLowerCase();
-  if (normalized === 'open' || normalized === 'sent') return 'success' as const;
-  if (normalized === 'pending') return 'warning' as const;
-  if (normalized === 'closed' || normalized === 'resolved' || normalized === 'read') return 'info' as const;
-  return 'neutral' as const;
-}
+const FILTERS: Array<{ id: 'all' | ChatChannel; label: string }> = [
+  { id: 'all', label: 'Todos' },
+  { id: 'customer_store', label: 'Clientes' },
+  { id: 'driver_store', label: 'Repartidores' },
+];
 
-function getNotificationLink(record: NotificationOverviewRecord) {
-  if (record.entity_type === 'conversation' && record.entity_id) {
-    return AppRoutes.portal.admin.messageDetail.replace(':conversationId', record.entity_id);
-  }
-  if (record.entity_type === 'order' && record.entity_id) {
-    return AppRoutes.portal.admin.orderDetail.replace(':orderId', record.entity_id);
-  }
-  return '';
+const QUICK_REPLIES = ['¡Recibido!', 'Ya lo estamos preparando.', 'Tu pedido está listo.'];
+
+function hour(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const today = date.toDateString() === new Date().toDateString();
+  return new Intl.DateTimeFormat('es-PE', today ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: 'short' }).format(date);
 }
 
 export function MessagesAdminPage() {
   const portal = useContext(PortalContext);
+  const navigate = useNavigate();
+  const { conversationId } = useParams();
+  const [params] = useSearchParams();
   const merchantId = portal.merchant?.id;
   const branchId = portal.currentScopeType === 'branch' ? portal.currentBranch?.id ?? null : null;
-  const sessionUserId = portal.sessionUserId;
-  const [query, setQuery] = useState('');
-  const [overview, setOverview] = useState<MessagesOverview | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [mutating, setMutating] = useState(false);
+  const userId = portal.sessionUserId;
+  const isAdmin = portal.permissions.canAccessPlatform;
+
+  const [threads, setThreads] = useState<ChatThread[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [filter, setFilter] = useState<'all' | ChatChannel>('all');
+  const [draft, setDraft] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState<ConversationCreateForm>(adminMessagesService.createEmptyConversationForm());
+  const endRef = useRef<HTMLDivElement>(null);
 
-  const conversationTypeOptions = useMemo(
-    () => [
-      { value: 'order_support', label: 'Soporte de pedido' },
-      { value: 'customer_chat', label: 'Cliente' },
-      { value: 'driver_chat', label: 'Reparto' },
-      { value: 'internal', label: 'Interna' },
-    ],
-    []
-  );
+  const thread = threads.find((item) => item.id === conversationId) ?? null;
+  const toThread = (id: string) => AppRoutes.portal.admin.messageDetail.replace(':conversationId', id);
 
-  const statusOptions = useMemo(
-    () => [
-      { value: 'open', label: 'Abierta' },
-      { value: 'pending', label: 'Pendiente' },
-      { value: 'resolved', label: 'Resuelta' },
-      { value: 'closed', label: 'Cerrada' },
-    ],
-    []
-  );
-
-  const roleOptions = useMemo(
-    () => [
-      { value: 'customer', label: 'Cliente' },
-      { value: 'driver', label: 'Repartidor' },
-      { value: 'staff', label: 'Staff' },
-      { value: 'support', label: 'Soporte' },
-    ],
-    []
-  );
-
-  const loadData = async () => {
-    if (!merchantId) return;
-    setLoading(true);
-    setError(null);
-    const result = await adminMessagesService.fetchMessagesOverview(merchantId, sessionUserId, branchId);
-    setLoading(false);
-    if (result.error) {
-      setError(result.error.message);
-      return;
+  const loadThreads = async () => {
+    if (!merchantId || !userId) return;
+    try {
+      setThreads(await orderChatService.listThreads({ merchantId, branchId, userId, isAdmin }));
+      setError(null);
+    } catch (loadError: any) {
+      setError(loadError?.message || 'No se pudieron cargar los chats');
+    } finally {
+      setLoading(false);
     }
-    setOverview(result.data ?? null);
+  };
+
+  const loadMessages = async () => {
+    if (!conversationId || !userId) return;
+    try {
+      const list = await orderChatService.listMessages(conversationId);
+      setMessages(list);
+      await orderChatService.markRead(list.filter((item) => item.sender_user_id !== userId).map((item) => item.id), userId);
+      setThreads((current) => current.map((item) => (item.id === conversationId ? { ...item, unread: 0 } : item)));
+    } catch (loadError: any) {
+      setError(loadError?.message || 'No se pudo cargar la conversación');
+    }
   };
 
   useEffect(() => {
-    loadData();
-  }, [branchId, merchantId, sessionUserId]);
+    void loadThreads();
+    window.addEventListener(CHAT_CHANGED, loadThreads);
+    return () => window.removeEventListener(CHAT_CHANGED, loadThreads);
+  }, [merchantId, branchId, userId, isAdmin]);
 
-  const normalizedQuery = query.trim().toLowerCase();
-  const filteredConversations = useMemo(() => {
-    const rows = overview?.conversations ?? [];
-    if (!normalizedQuery) return rows;
-    return rows.filter((row) =>
-      [row.order_code, row.branch_label, row.conversation_type, row.status, row.participants_summary, row.last_message_preview]
-        .join(' ')
-        .toLowerCase()
-        .includes(normalizedQuery)
-    );
-  }, [overview?.conversations, normalizedQuery]);
+  useEffect(() => {
+    setMessages([]);
+    setDraft('');
+    if (!conversationId) return;
+    void loadMessages();
+    const channel = supabase
+      .channel(`thread-${conversationId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, () => void loadMessages())
+      .subscribe();
+    const timer = window.setInterval(loadMessages, 15000);
+    return () => {
+      window.clearInterval(timer);
+      void supabase.removeChannel(channel);
+    };
+  }, [conversationId, userId]);
 
-  const filteredNotifications = useMemo(() => {
-    const rows = overview?.notifications ?? [];
-    if (!normalizedQuery) return rows;
-    return rows.filter((row) =>
-      [row.user_label, row.title, row.body, row.type, row.status, row.entity_type].join(' ').toLowerCase().includes(normalizedQuery)
-    );
-  }, [overview?.notifications, normalizedQuery]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [messages.length]);
 
-  const handleCreateConversation = async () => {
-    if (!merchantId || !sessionUserId) return;
-    setMutating(true);
-    setError(null);
-    const result = await adminMessagesService.createConversation(merchantId, sessionUserId, form);
-    setMutating(false);
-    if (result.error) {
-      setError(result.error.message);
-      return;
+  // Desde la ficha del pedido: ?pedido=...&canal=... abre (o crea) ese chat.
+  const orderParam = params.get('pedido');
+  const channelParam = params.get('canal') as ChatChannel | null;
+  useEffect(() => {
+    if (!orderParam || !channelParam) return;
+    orderChatService
+      .open(orderParam, channelParam)
+      .then(async (id) => {
+        await loadThreads();
+        navigate(toThread(id), { replace: true });
+      })
+      .catch((openError) => setError(openError.message));
+  }, [orderParam, channelParam]);
+
+  const send = async (body: string) => {
+    const clean = body.trim();
+    if (!clean || !conversationId || !userId || sending) return;
+    setSending(true);
+    try {
+      await orderChatService.send(conversationId, userId, clean);
+      setDraft('');
+      await loadMessages();
+      await loadThreads();
+    } catch (sendError: any) {
+      setError(sendError?.message || 'No se pudo enviar el mensaje');
+    } finally {
+      setSending(false);
     }
-    setCreateOpen(false);
-    setForm(adminMessagesService.createEmptyConversationForm());
-    setSuccessMessage('Conversacion creada');
-    await loadData();
   };
 
-  const handleNotificationRead = async (notificationId: string) => {
-    setMutating(true);
-    setError(null);
-    const result = await adminMessagesService.markNotificationRead(notificationId);
-    setMutating(false);
-    if (result.error) {
-      setError(result.error.message);
-      return;
-    }
-    setSuccessMessage('Notificacion actualizada');
-    await loadData();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void send(draft);
   };
 
-  if (!merchantId) {
-    return <div>No hay comercio activo para administrar mensajes.</div>;
-  }
+  if (!merchantId) return <div>No hay comercio activo.</div>;
+  if (loading) return <SectionSkeleton />;
+
+  const visible = threads.filter((item) => filter === 'all' || item.channel === filter);
+  // El chat entre cliente y repartidor es de ellos: el administrador solo lo lee.
+  const readOnly = thread?.channel === 'customer_driver';
+
+  const shown = thread ? messages.filter((message) => belongsToChannel(message.sender_user_id, thread)) : [];
+
+  const author = (message: ChatMessage) => {
+    if (!thread) return '';
+    if (message.sender_user_id === thread.customer_id) return 'Cliente';
+    if (message.sender_user_id === thread.driver_id) return 'Repartidor';
+    return 'Local';
+  };
 
   return (
-    <AdminPageFrame
-      title="Mensajes"
-      description="Conversaciones operativas del negocio y centro de notificaciones del equipo."
-      breadcrumbs={[
-        { label: 'Admin', to: AppRoutes.portal.admin.root },
-        { label: 'Mensajes' },
-      ]}
-      contextItems={[
-        { label: 'Capa', value: getScopeLabel(portal.currentScopeType), tone: 'info' },
-        { label: 'Actor', value: getPortalActorLabel({ roleAssignments: portal.roleAssignments, profile: portal.profile, staffAssignment: portal.staffAssignment }), tone: 'info' },
-        { label: 'Comercio', value: portal.merchant?.name || 'sin comercio', tone: 'neutral' },
-        { label: 'Sucursal', value: portal.currentScopeType === 'branch' ? portal.currentBranch?.name || 'sin sucursal' : 'Todas', tone: portal.currentScopeType === 'branch' ? 'neutral' : 'warning' },
-        { label: 'Entidad', value: 'Mensajes', tone: 'info' },
-        { label: 'Modo', value: 'Soporte', tone: 'warning' },
-      ]}
-      actions={
-        <button
-          type="button"
-          onClick={() => {
-            setSuccessMessage(null);
-            setForm(adminMessagesService.createEmptyConversationForm());
-            setCreateOpen(true);
-          }}
-          className="btn btn--primary"
-        >
-          <IconPlus />
-            Nueva conversacion
-        </button>
-      }
-    >
-      {/* Filtra conversaciones y notificaciones a la vez: sin conteo, que
-          con dos listas seria ambiguo. */}
-      <AdminSearchBar
-        value={query}
-        onChange={setQuery}
-        placeholder="Buscar por pedido, participante o contenido"
-        label="Buscar conversaciones y notificaciones"
-      />
-
-      <FormStatusBar dirty={false} saving={mutating} error={error} successMessage={successMessage} />
-
-      {loading ? (
-        <SectionSkeleton lines={5} />
-      ) : (
-        <>
-          <div className="stat-grid" style={{ marginBottom: '24px' }}>
-            {[
-              { label: 'Soporte Activo', value: String(overview?.conversations.length ?? 0), color: 'var(--acme-blue)', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> },
-              { label: 'Sin Leer', value: String((overview?.conversations ?? []).reduce((sum, item) => sum + item.unread_count, 0)), color: 'var(--acme-red)', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> },
-              { label: 'Notificaciones', value: String(overview?.notifications.length ?? 0), color: 'var(--acme-purple)', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 17H2a3 3 0 0 0 3-3V9a7 7 0 0 1 14 0v5a3 3 0 0 0 3 3zm-8.27 4a2 2 0 0 1-3.46 0"/></svg> },
-              { label: 'Resolución', value: `${((overview?.conversations.filter(c => c.status === 'resolved').length || 0) / (overview?.conversations.length || 1) * 100).toFixed(0)}%`, color: 'var(--acme-green)', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="22 11.08 12 19 9 16"/><path d="M22 4L12 14.01 9 11.01"/></svg> },
-            ].map((item) => (
-              <div key={item.label} className="stat-card">
-                <div className="stat-card__header">
-                  <span className="stat-card__label">{item.label}</span>
-                  <div className="stat-card__icon-box" style={{ color: item.color }}>{item.icon}</div>
-                </div>
-                <strong className="stat-card__value">{item.value}</strong>
-              </div>
+    <div className="chat-page">
+      {error ? <ErrorBanner message={error} /> : null}
+      <div className={`chat ${conversationId ? 'has-thread' : ''}`}>
+        <aside className="chat-list">
+          <header>
+            <h1>Mensajes</h1>
+            <div className="chat-filters">
+              {FILTERS.map((item) => (
+                <button key={item.id} type="button" className={filter === item.id ? 'is-active' : ''} onClick={() => setFilter(item.id)}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </header>
+          <div className="chat-list__scroll">
+            {visible.length === 0 ? <p className="chat-empty">Aún no hay mensajes.</p> : null}
+            {visible.map((item) => (
+              <Link key={item.id} to={toThread(item.id)} className={`chat-item chat-item--${item.channel} ${item.id === conversationId ? 'is-active' : ''}`}>
+                <span className="chat-avatar">{item.title.charAt(0).toUpperCase()}</span>
+                <span className="chat-item__main">
+                  <strong>{item.title}</strong>
+                  <em>
+                    {CHANNEL_LABEL[item.channel]} · #{item.order_code}
+                  </em>
+                  <span>{item.last_message || 'Sin mensajes'}</span>
+                </span>
+                <span className="chat-item__side">
+                  <time>{hour(item.last_at)}</time>
+                  {item.unread > 0 ? <b>{item.unread}</b> : null}
+                </span>
+              </Link>
             ))}
           </div>
+        </aside>
 
-          <SectionCard title="Conversaciones" description="Hilos persistentes de comunicación con usuarios, staff y socios logísticos.">
-            <AdminDataTable
-              rows={filteredConversations}
-              getRowId={(record) => record.id}
-              emptyMessage="No se encontraron conversaciones activas."
-              columns={[
-                {
-                  id: 'conversation',
-                  header: 'Contexto / Participantes',
-                  render: (record) => (
-                    <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                      <div className="module-icon-box" style={{ width: '40px', height: '40px', background: 'var(--acme-bg-soft)', color: 'var(--acme-blue)' }}>
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                      </div>
-                      <div className="module-info">
-                        <strong style={{ fontWeight: 800 }}>{(record.conversation_type || 'General').toUpperCase().replace('_', ' ')}</strong>
-                        <span style={{ color: 'var(--acme-text-faint)', fontSize: '11px' }}>{record.participants_summary || 'Sin participantes'}</span>
-                      </div>
+        <section className="chat-thread">
+          {!thread ? (
+            <p className="chat-empty">Elige una conversación.</p>
+          ) : (
+            <>
+              <header>
+                <Link className="chat-back" to={AppRoutes.portal.admin.messages} aria-label="Volver">
+                  ←
+                </Link>
+                <div>
+                  <strong>{thread.title}</strong>
+                  <span>{CHANNEL_LABEL[thread.channel]}</span>
+                </div>
+                <Link className="chat-order" to={AppRoutes.portal.admin.orderDetail.replace(':orderId', thread.order_id)}>
+                  Ver pedido #{thread.order_code}
+                </Link>
+              </header>
+              <div className="chat-messages">
+                {shown.length === 0 ? <p className="chat-empty">Escribe el primer mensaje.</p> : null}
+                {shown.map((message) =>
+                  message.is_system ? (
+                    <p key={message.id} className="chat-system">
+                      {message.body}
+                    </p>
+                  ) : (
+                    <div key={message.id} className={`chat-bubble ${author(message) === 'Local' ? 'is-mine' : ''}`}>
+                      <small>{author(message)}</small>
+                      <p>{message.body}</p>
+                      {message.file_url ? (
+                        <a href={message.file_url} target="_blank" rel="noreferrer">
+                          Ver archivo
+                        </a>
+                      ) : null}
+                      <time>{hour(message.created_at)}</time>
                     </div>
-                  ),
-                },
-                {
-                  id: 'order',
-                  header: 'Vinculación',
-                  render: (record) =>
-                    record.order_id ? (
-                      <Link to={AppRoutes.portal.admin.orderDetail.replace(':orderId', record.order_id)} style={{ color: 'var(--acme-blue)', fontWeight: 800, fontSize: '13px' }}>
-                        #{record.order_code || record.order_id}
-                      </Link>
-                    ) : (
-                      <span style={{ color: 'var(--acme-text-faint)', fontSize: '12px' }}>Personal</span>
-                    ),
-                },
-                {
-                  id: 'activity',
-                  header: 'Última actividad',
-                  render: (record) => (
-                    <div style={{ display: 'grid', gap: '2px' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--acme-text-muted)', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {record.last_message_preview || 'Iniciando conversación...'}
-                      </span>
-                      <span style={{ color: 'var(--acme-text-faint)', fontSize: '11px' }}>{formatDateTime(record.last_message_at)}</span>
-                    </div>
-                  ),
-                },
-                {
-                  id: 'status',
-                  header: 'Prioridad / Estado',
-                  render: (record) => (
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                      <StatusPill label={(record.status || 'abierta').toUpperCase()} tone={getStatusTone(record.status)} />
-                      {record.unread_count > 0 && (
-                        <span style={{ background: 'var(--acme-red)', color: 'white', borderRadius: '20px', padding: '2px 8px', fontSize: '10px', fontWeight: 800 }}>
-                          {record.unread_count} NUEVOS
-                        </span>
-                      )}
-                    </div>
-                  ),
-                },
-                {
-                  id: 'action',
-                  header: '',
-                  align: 'right',
-                  width: '150px',
-                  render: (record) => (
-                    <Link to={AppRoutes.portal.admin.messageDetail.replace(':conversationId', record.id)} className="btn btn--sm btn--ghost" style={{ color: 'var(--acme-blue)', fontWeight: 700 }}>
-                      Abrir chat
-                    </Link>
-                  ),
-                },
-              ]}
-            />
-          </SectionCard>
-
-          <SectionCard title="Notificaciones" description="notifications se muestran como centro de alertas accionables del equipo.">
-            <AdminDataTable
-              rows={filteredNotifications}
-              getRowId={(record) => record.id}
-              emptyMessage="No hay notificaciones registradas."
-              columns={[
-                {
-                  id: 'recipient',
-                  header: 'Destino',
-                  render: (record) => (
-                    <div style={{ display: 'grid', gap: '6px' }}>
-                      <strong>{record.user_label || 'Sin usuario'}</strong>
-                      <span style={{ color: 'var(--acme-text-muted)' }}>{record.channel || 'sin canal'}</span>
-                    </div>
-                  ),
-                },
-                {
-                  id: 'content',
-                  header: 'Contenido',
-                  render: (record) => (
-                    <div style={{ display: 'grid', gap: '6px' }}>
-                      <strong>{record.title || 'Sin titulo'}</strong>
-                      <span style={{ color: 'var(--acme-text-muted)' }}>{record.body || 'Sin cuerpo'}</span>
-                    </div>
-                  ),
-                },
-                {
-                  id: 'entity',
-                  header: 'Entidad',
-                  render: (record) => {
-                    const target = getNotificationLink(record);
-                    return target ? (
-                      <Link to={target} style={{ color: 'var(--acme-purple)', fontWeight: 700 }}>
-                        {record.entity_type || 'entidad'}
-                      </Link>
-                    ) : (
-                      record.entity_type || 'Sin entidad'
-                    );
-                  },
-                },
-                {
-                  id: 'status',
-                  header: 'Estado',
-                  render: (record) => <StatusPill label={record.status || 'sin estado'} tone={getStatusTone(record.status)} />,
-                },
-                {
-                  id: 'action',
-                  header: 'Accion',
-                  align: 'right',
-                  width: '160px',
-                  render: (record) =>
-                    record.read_at ? (
-                      <span style={{ color: 'var(--acme-text-muted)' }}>Leida</span>
-                    ) : (
-                      <button type="button" onClick={() => handleNotificationRead(record.id)} className="btn btn--ghost btn--sm">
-                        Marcar leida
+                  )
+                )}
+                <div ref={endRef} />
+              </div>
+              {readOnly ? (
+                <p className="chat-readonly">Chat privado entre cliente y repartidor: solo lectura.</p>
+              ) : (
+                <footer>
+                  <div className="chat-quick">
+                    {QUICK_REPLIES.map((reply) => (
+                      <button key={reply} type="button" disabled={sending} onClick={() => send(reply)}>
+                        {reply}
                       </button>
-                    ),
-                },
-              ]}
-            />
-          </SectionCard>
-        </>
-      )}
-
-      <AdminModalForm
-        open={createOpen}
-        title="Nueva Conversación de Soporte"
-        description="Inicia un hilo de comunicación contextual. El primer mensaje notificará de inmediato a los participantes."
-        onClose={() => setCreateOpen(false)}
-        actions={
-          <>
-            <button type="button" onClick={() => setCreateOpen(false)} className="btn btn--secondary">
-              Cancelar
-            </button>
-            <button type="button" onClick={handleCreateConversation} disabled={mutating || !form.initial_message} className="btn btn--primary">
-              {mutating ? 'Enviando...' : 'Iniciar Conversación'}
-            </button>
-          </>
-        }
-      >
-        <div style={{ display: 'grid', gap: '24px' }}>
-          <div className="form-grid">
-            <FieldGroup label="Pedido Vinculado" hint="Asocia esta charla a una orden específica.">
-              <SelectField
-                value={form.order_id}
-                onChange={(event) => setForm((current) => ({ ...current, order_id: event.target.value }))}
-                options={[{ value: '', label: 'Sin asociación directa' }, ...((overview?.order_options ?? []).map((item) => ({ value: item.id, label: item.label })) as any)]}
-              />
-            </FieldGroup>
-            <FieldGroup label="Categoría de Hilo">
-              <SelectField value={form.conversation_type} onChange={(event) => setForm((current) => ({ ...current, conversation_type: event.target.value }))} options={conversationTypeOptions} />
-            </FieldGroup>
-          </div>
-
-          <div className="form-grid">
-            <FieldGroup label="Estado Inicial">
-              <SelectField value={form.status} onChange={(event) => setForm((current) => ({ ...current, status: event.target.value }))} options={statusOptions} />
-            </FieldGroup>
-            <FieldGroup label="Participante Primario" hint="Usuario que recibirá la notificación.">
-              <SelectField
-                value={form.participant_user_id}
-                onChange={(event) => setForm((current) => ({ ...current, participant_user_id: event.target.value }))}
-                options={[{ value: '', label: 'Solo equipo interno' }, ...((overview?.participant_options ?? []).map((item) => ({ value: item.id, label: item.label })) as any)]}
-              />
-            </FieldGroup>
-          </div>
-
-          <FieldGroup label="Contexto del Mensaje (Primer Envío)" hint="Explica el motivo del contacto de forma clara.">
-            <TextAreaField 
-              value={form.initial_message} 
-              onChange={(event) => setForm((current) => ({ ...current, initial_message: event.target.value }))} 
-              placeholder="Escribe el mensaje de apertura..." 
-              style={{ minHeight: '120px' }}
-            />
-          </FieldGroup>
-        </div>
-      </AdminModalForm>
-    </AdminPageFrame>
+                    ))}
+                  </div>
+                  <form onSubmit={submit}>
+                    <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Escribe un mensaje" aria-label="Mensaje" maxLength={1000} />
+                    <button type="submit" disabled={sending || !draft.trim()}>
+                      Enviar
+                    </button>
+                  </form>
+                </footer>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </div>
   );
 }

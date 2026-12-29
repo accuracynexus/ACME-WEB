@@ -1,12 +1,16 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { IconPlus } from '../../../../components/admin/AdminIcons';
 import { AdminPageFrame, FormStatusBar, SaveActions, SectionCard } from '../../../../components/admin/AdminScaffold';
+import { IconCheck, IconClose, IconPlus, IconSave, IconSpinner } from '../../../../components/admin/AdminIcons';
 import { CheckboxField, FieldGroup, NumberField, SelectField, TextAreaField } from '../../../../components/admin/AdminFields';
 import { AdminTabPanel, AdminTabs } from '../../../../components/admin/AdminTabs';
 import { LoadingScreen } from '../../../../components/shared/LoadingScreen';
 import { LocationPickerField } from '../../../../components/shared/LocationPickerField';
 import { TextField } from '../../../../components/ui/TextField';
+import { TimePicker } from '../../../../components/ui/TimePicker';
+import { hasPlatformRole } from '../../../../core/auth/portalAccess';
+import { ATTENTION_HELP, AttentionCard } from '../../../../components/admin/BranchAttention';
+import { AttentionState, attentionFields, attentionState, PENDING_APPROVAL } from '../../../../core/services/branchAttentionService';
 import { AppRoutes } from '../../../../core/constants/routes';
 import { hasDirtyState, serializeDirtyState } from '../../../../core/admin/utils/dirtyState';
 import {
@@ -22,12 +26,6 @@ import { PortalContext } from '../../../auth/session/PortalContext';
 const statusOptions = [
   { value: 'active', label: 'Activa' },
   { value: 'inactive', label: 'Inactiva' },
-];
-
-const branchStatusOptions = [
-  { value: 'open', label: 'Abierta' },
-  { value: 'paused', label: 'Pausada' },
-  { value: 'closed', label: 'Cerrada' },
 ];
 
 const weekdayLabels = ['Domingo', 'Lunes', 'Martes', 'Miercoles', 'Jueves', 'Viernes', 'Sabado'];
@@ -58,6 +56,8 @@ function normalizeDateTimeValue(value: string) {
 
 export function BranchEditorPage() {
   const portal = useContext(PortalContext);
+  // Cobertura y alta/baja de la sucursal las gobierna ACME.
+  const isPlatformAdmin = hasPlatformRole(portal.roleAssignments, portal.profile);
   const navigate = useNavigate();
   const params = useParams();
   const merchantId = portal.currentMerchant?.id ?? portal.merchant?.id;
@@ -331,69 +331,58 @@ export function BranchEditorPage() {
     return <LoadingScreen message="Cargando sucursal..." />;
   }
 
+  const attention = attentionState({ accepts_orders: form.accepts_orders, ...form.branch_status });
+  const attentionLocked = form.branch_status.status_code === PENDING_APPROVAL && !isPlatformAdmin;
+  const updateAttention = (next: AttentionState) => {
+    setForm((current) =>
+      current
+        ? {
+            ...current,
+            accepts_orders: next === 'open' ? true : current.accepts_orders,
+            branch_status: { ...current.branch_status, ...attentionFields(next), pause_reason: next === 'paused' ? current.branch_status.pause_reason : '' },
+          }
+        : current
+    );
+    setSuccessMessage(null);
+  };
+
   return (
     <AdminPageFrame
       title={isNew ? 'Nueva sucursal' : form.name}
-      description="Editor relacional de sucursal con direccion, estado operativo, horarios, cierres y cobertura de reparto."
+      description="Direccion, horarios y cierres de la sucursal."
       breadcrumbs={[
         { label: 'Admin', to: AppRoutes.portal.admin.root },
         { label: 'Sucursales', to: AppRoutes.portal.admin.branches },
         { label: isNew ? 'Nueva' : form.name || 'Sucursal' },
       ]}
       contextItems={[
-        { label: 'OPERADOR', value: portal.profile?.full_name?.split(' ')[0] || 'ADMIN', tone: 'info' },
-        { label: 'NEGOCIO', value: portal.currentMerchant?.name || 'ESTÁNDAR', tone: 'neutral' },
-        { label: 'NIVEL', value: isNew ? 'BORRADOR' : 'PUBLICADO', tone: isNew ? 'neutral' : 'success' },
-        { label: 'SINCRONÍA', value: dirty ? 'CAMBIOS LOCALES' : 'EN LA NUBE', tone: dirty ? 'warning' : 'success' },
+        { label: '', value: isNew ? 'Borrador' : 'Publicado', tone: isNew ? 'neutral' : 'success' },
+        { label: ' ', value: dirty ? 'Cambios sin guardar' : 'Guardado', tone: dirty ? 'warning' : 'neutral' },
       ]}
       actions={
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <button 
-            type="button" 
-            onClick={() => navigate(AppRoutes.portal.admin.branches)} 
-            className="btn btn--secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 16px' }}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        <>
+          <button type="button" onClick={() => navigate(AppRoutes.portal.admin.branches)} className="btn btn--ghost btn--sm">
+            <IconClose />
             Cancelar
           </button>
-          <button 
-            type="button" 
-            onClick={() => handleSave(true)} 
-            disabled={!dirty || saving}
-            className="btn btn--secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 16px' }}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <button type="button" onClick={() => handleSave(true)} disabled={!dirty || saving} className="btn btn--secondary btn--sm">
+            <IconCheck />
             Guardar y volver
           </button>
-          <button 
-            type="button" 
-            onClick={() => handleSave(false)} 
-            disabled={!dirty || saving}
-            className="btn btn--primary"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 24px' }}
-          >
-            {saving ? (
-              <>
-                <svg className="animate-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
-                Guardando...
-              </>
-            ) : (
-              <>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                Guardar cambios
-              </>
-            )}
+          <button type="button" onClick={() => handleSave(false)} disabled={!dirty || saving} className="btn btn--primary btn--sm">
+            {saving ? <IconSpinner /> : <IconSave />}
+            {saving ? 'Guardando...' : 'Guardar cambios'}
           </button>
-        </div>
+        </>
       }
     >
       <AdminTabs
         tabs={[
           { id: 'overview', label: 'Base' },
           { id: 'schedule', label: 'Operacion', badge: String(form.closures.length) },
-          { id: 'coverage', label: 'Cobertura', badge: String(form.branch_delivery_zones.filter((item) => item.assigned).length) },
+          ...(isPlatformAdmin
+            ? [{ id: 'coverage', label: 'Cobertura', badge: String(form.branch_delivery_zones.filter((item) => item.assigned).length) }]
+            : []),
         ]}
         activeTabId={activeTab}
         onChange={setActiveTab}
@@ -401,44 +390,39 @@ export function BranchEditorPage() {
 
       {activeTab === 'overview' ? (
         <AdminTabPanel>
-          <SectionCard title="Identidad de Sucursal" description="Información base para la identificación pública y contacto interno.">
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px' }}>
-              <FieldGroup label="Nombre Comercial" hint="Nombre público que aparecerá en la App.">
+          <SectionCard title="Identidad de Sucursal">
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+              <FieldGroup label="Nombre Comercial">
                 <TextField value={form.name} onChange={(event) => updateField('name', event.target.value)} placeholder="Ej: Sucursal Centro" />
               </FieldGroup>
-              <FieldGroup label="Teléfono Directo" hint="Para soporte y atención al cliente.">
+              <FieldGroup label="Teléfono Directo">
                 <TextField value={form.phone} onChange={(event) => updateField('phone', event.target.value)} placeholder="+51 999 999 999" />
               </FieldGroup>
-              <FieldGroup label="Tiempo Preparación (min)" hint="Estimado base para el cálculo de entrega.">
+              <FieldGroup label="Tiempo Preparación (min)">
                 <NumberField value={form.prep_time_avg_min} onChange={(event) => updateField('prep_time_avg_min', event.target.value)} />
               </FieldGroup>
-              <FieldGroup label="Estado de Registro" hint="Define si la sucursal es visible en el sistema.">
+              {isPlatformAdmin ? (
+              <FieldGroup label="Estado de Registro">
                 <SelectField value={form.status} onChange={(event) => updateField('status', event.target.value)} options={statusOptions} />
               </FieldGroup>
-            </div>
-            <div style={{ marginTop: '16px', padding: '12px 16px', borderRadius: '12px', background: 'var(--acme-bg-soft)', border: '1px solid var(--acme-border)' }}>
-              <CheckboxField
-                label="La sucursal está habilitada para recibir pedidos en vivo"
-                checked={form.accepts_orders}
-                onChange={(event) => updateField('accepts_orders', event.target.checked)}
-              />
+              ) : null}
             </div>
           </SectionCard>
 
-          <SectionCard title="Ubicación Física" description="Dirección exacta para el despacho de pedidos y geolocalización.">
-            <div style={{ display: 'grid', gap: '20px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <FieldGroup label="Dirección Línea 1" hint="Calle, número, urbanización.">
+          <SectionCard title="Ubicación Física">
+            <div style={{ display: 'grid', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                <FieldGroup label="Dirección Línea 1">
                   <TextField value={form.address.line1} onChange={(event) => updateAddress('line1', event.target.value)} placeholder="Jr. Ejemplo 123" />
                 </FieldGroup>
-                <FieldGroup label="Dirección Línea 2 (Opcional)" hint="Piso, oficina, local.">
+                <FieldGroup label="Línea 2 (opcional)">
                   <TextField value={form.address.line2} onChange={(event) => updateAddress('line2', event.target.value)} placeholder="Local A-2" />
                 </FieldGroup>
+                <FieldGroup label="Referencia">
+                  <TextField value={form.address.reference} onChange={(event) => updateAddress('reference', event.target.value)} placeholder="Frente al parque central" />
+                </FieldGroup>
               </div>
-              <FieldGroup label="Referencia de Ubicación" hint="Datos adicionales para facilitar la llegada del repartidor.">
-                <TextField value={form.address.reference} onChange={(event) => updateAddress('reference', event.target.value)} placeholder="Frente al parque central" />
-              </FieldGroup>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
                 <FieldGroup label="Distrito">
                   <TextField value={form.address.district} onChange={(event) => updateAddress('district', event.target.value)} />
                 </FieldGroup>
@@ -469,40 +453,17 @@ export function BranchEditorPage() {
             </div>
           </SectionCard>
 
-          <SectionCard title="Estado Transaccional" description="Gobernanza operativa en tiempo real para la recepción de órdenes.">
-            <div style={{ display: 'grid', gap: '24px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px' }}>
-                <FieldGroup label="Situación de Atención" hint="Define si la sucursal está operando normalmente.">
-                  <SelectField
-                    value={form.branch_status.status_code}
-                    onChange={(event) => updateBranchStatus('status_code', event.target.value)}
-                    options={branchStatusOptions}
-                  />
-                </FieldGroup>
-                <FieldGroup label="Nota de Estado (Opcional)" hint="Motivo visible si la sucursal está pausada.">
-                  <TextField value={form.branch_status.pause_reason} onChange={(event) => updateBranchStatus('pause_reason', event.target.value)} placeholder="Ej: Mantenimiento de cocina" />
-                </FieldGroup>
-              </div>
-              <div style={{ padding: '16px', borderRadius: '14px', border: '1px solid var(--acme-border)', background: 'var(--acme-bg-soft)', display: 'grid', gap: '16px' }}>
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center', color: 'var(--acme-purple)' }}>
-                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                   <span style={{ fontSize: '13px', fontWeight: 800 }}>CONTROLES DINÁMICOS</span>
-                </div>
-                <div style={{ display: 'flex', gap: '32px', flexWrap: 'wrap' }}>
-                  <CheckboxField
-                    label="Switch Maestro Puerta (Abierta)"
-                    checked={form.branch_status.is_open}
-                    onChange={(event) => updateBranchStatus('is_open', event.target.checked)}
-                  />
-                  <CheckboxField
-                    label="Canal Online Activo (Recibiendo)"
-                    checked={form.branch_status.accepting_orders}
-                    onChange={(event) => updateBranchStatus('accepting_orders', event.target.checked)}
-                  />
-                </div>
-              </div>
-            </div>
-          </SectionCard>
+          <AttentionCard
+            state={attention}
+            title="Atención de la sucursal"
+            note={form.branch_status.status_code === PENDING_APPROVAL ? 'Pendiente de aprobación por ACME.' : ATTENTION_HELP[attention]}
+            disabled={attentionLocked}
+            onChange={updateAttention}
+          >
+            {attention === 'paused' && !attentionLocked ? (
+              <TextField value={form.branch_status.pause_reason} onChange={(event) => updateBranchStatus('pause_reason', event.target.value)} placeholder="Motivo que verá el cliente (opcional)" aria-label="Motivo de la pausa" />
+            ) : null}
+          </AttentionCard>
         </AdminTabPanel>
       ) : null}
 
@@ -526,17 +487,17 @@ export function BranchEditorPage() {
                   padding: '10px 16px' 
                 }}>
                   <span style={{ fontWeight: 700, fontSize: '13px' }}>{weekdayLabels[hour.day_of_week]}</span>
-                  <TextField 
+                  <TimePicker
+                    label={`Apertura ${weekdayLabels[hour.day_of_week]}`}
                     disabled={hour.is_closed}
-                    value={hour.open_time} 
-                    onChange={(event) => updateHour(index, { open_time: event.target.value })} 
-                    style={{ background: hour.is_closed ? 'var(--acme-bg-soft)' : 'white' }}
+                    value={hour.open_time}
+                    onChange={(next) => updateHour(index, { open_time: next })}
                   />
-                  <TextField 
+                  <TimePicker
+                    label={`Cierre ${weekdayLabels[hour.day_of_week]}`}
                     disabled={hour.is_closed}
-                    value={hour.close_time} 
-                    onChange={(event) => updateHour(index, { close_time: event.target.value })} 
-                    style={{ background: hour.is_closed ? 'var(--acme-bg-soft)' : 'white' }}
+                    value={hour.close_time}
+                    onChange={(next) => updateHour(index, { close_time: next })}
                   />
                   <div style={{ display: 'flex', justifyContent: 'center' }}>
                     <button
@@ -650,7 +611,7 @@ export function BranchEditorPage() {
         </AdminTabPanel>
       ) : null}
 
-      {activeTab === 'coverage' ? (
+      {activeTab === 'coverage' && isPlatformAdmin ? (
         <AdminTabPanel>
           <SectionCard
             title="Catálogo Maestro de Zonas"

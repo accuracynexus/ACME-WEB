@@ -1,3 +1,4 @@
+import { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { StatusPill } from '../../../../components/admin/AdminScaffold';
 import {
@@ -29,8 +30,6 @@ function StepIcon({ stepKey, size = 14 }: { stepKey: string; size?: number }) {
       return <svg {...p}><circle cx="12" cy="12" r="9" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg>;
     case 'preparacion': // olla
       return <svg {...p}><path d="M4 11h16v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" /><path d="M2 11h20" /><path d="M9 4c0 1.5 1 1.5 1 3M14 4c0 1.5 1 1.5 1 3" /></svg>;
-    case 'empaquetado': // caja
-      return <svg {...p}><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="m3 8 9 5 9-5" /><path d="M12 13v8" /></svg>;
     case 'buscando': // lupa
       return <svg {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>;
     case 'por_recoger': // punto en el mapa
@@ -47,14 +46,14 @@ function StepIcon({ stepKey, size = 14 }: { stepKey: string; size?: number }) {
 export function OrderTrafficLight({
   status,
   paymentStatus,
-  packedAt,
+  cooking = false,
   size = 'sm',
   isErrand = false,
   headingToPickupAt,
 }: {
   status: string;
   paymentStatus: string;
-  packedAt?: string | null;
+  cooking?: boolean;
   size?: 'sm' | 'lg';
   /** Recojo (encargo): semaforo sin cocina ni empaque. */
   isErrand?: boolean;
@@ -62,8 +61,8 @@ export function OrderTrafficLight({
   headingToPickupAt?: string | null;
 }) {
   const awaiting = isOrderAwaitingPayment(status, paymentStatus);
-  const index = awaiting ? -1 : getMerchantFlowIndex(status, packedAt, isErrand);
-  const label = getAdminOrderStatusLabel(status, paymentStatus, packedAt, isErrand, headingToPickupAt);
+  const index = awaiting ? -1 : getMerchantFlowIndex(status, cooking, isErrand);
+  const label = getAdminOrderStatusLabel(status, paymentStatus, cooking, isErrand, headingToPickupAt);
   const steps = getFlowSteps(isErrand, headingToPickupAt);
 
   // Cancelado, sin pagar o ya con el repartidor: no hay paso que marcar.
@@ -71,9 +70,27 @@ export function OrderTrafficLight({
     return <StatusPill label={label} tone={getAdminOrderStatusTone(status, paymentStatus)} />;
   }
 
-  const large = size === 'lg';
+  if (size === 'lg') {
+    return (
+      <ol className="od-steps" aria-label={`Estado: ${label}`}>
+        {steps.map((step, i) => (
+          <li
+            key={step.key}
+            className={i < index ? 'is-done' : i === index ? 'is-current' : ''}
+            aria-current={i === index ? 'step' : undefined}
+            style={i <= index ? ({ '--step': STEP_COLORS[i] } as CSSProperties) : undefined}
+          >
+            <span className="od-steps__dot">
+              <StepIcon stepKey={step.key} size={18} />
+            </span>
+            <span className="od-steps__label">{step.label}</span>
+          </li>
+        ))}
+      </ol>
+    );
+  }
   return (
-    <div className={`order-light ${large ? 'order-light--lg' : ''}`} aria-label={`Estado: ${label}`}>
+    <div className="order-light" aria-label={`Estado: ${label}`}>
       <div className="order-light__track">
         {steps.map((step, i) => (
           <span
@@ -84,21 +101,10 @@ export function OrderTrafficLight({
           />
         ))}
       </div>
-      {large ? (
-        <div className="order-light__labels" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
-          {steps.map((step, i) => (
-            <span key={step.key} style={{ color: i <= index ? STEP_COLORS[i] : undefined }} className={i === index ? 'is-current' : ''}>
-              <StepIcon stepKey={step.key} size={15} />
-              {step.label}
-            </span>
-          ))}
-        </div>
-      ) : (
-        <span className="order-light__label" style={{ color: STEP_COLORS[index] }}>
-          <StepIcon stepKey={steps[index].key} />
-          <b>{label}</b>
-        </span>
-      )}
+      <span className="order-light__label" style={{ color: STEP_COLORS[index] }}>
+        <StepIcon stepKey={steps[index].key} />
+        <b>{label}</b>
+      </span>
     </div>
   );
 }
@@ -110,10 +116,6 @@ export function NextStepIcon({ kind }: { kind: MerchantStepKind }) {
   if (kind === 'preparing') {
     // Olla al fuego.
     return <svg {...p}><path d="M4 11h16v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" /><path d="M2 11h20" /><path d="M9 4c0 1.5 1 1.5 1 3M14 4c0 1.5 1 1.5 1 3" /></svg>;
-  }
-  if (kind === 'packed') {
-    // Caja cerrada.
-    return <svg {...p}><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="m3 8 9 5 9-5" /><path d="M12 13v8" /></svg>;
   }
   // Listo: bolsa con check.
   return <svg {...p}><path d="M6 7h12l1 13H5z" /><path d="M9 7a3 3 0 0 1 6 0" /><path d="m9.5 13.5 2 2 3.5-3.5" /></svg>;

@@ -1,4 +1,21 @@
 import { ReactNode } from 'react';
+import { ModuleIcon } from './ModuleIcon';
+
+// Icono por id de pestana: asi todas las pantallas los tienen sin declararlos.
+const TAB_ICONS: Record<string, string> = {
+  overview: 'shop', base: 'shop', summary: 'layout', group: 'layout', profile: 'users',
+  schedule: 'clock', operations: 'clock', history: 'clock', activity: 'clock', usage: 'clock',
+  coverage: 'map-pin', addresses: 'map-pin', envio: 'map-pin', branches: 'building',
+  modifiers: 'list', options: 'list', assignments: 'list',
+  payments: 'credit-card', cobros: 'credit-card', pasarelas: 'credit-card',
+  cash: 'wallet', yapes: 'smartphone', transactions: 'toggle-right', methods: 'wallet',
+  refunds: 'rotate-ccw', devoluciones: 'rotate-ccw',
+  boletas: 'receipt', documents: 'receipt', carts: 'shopping-cart', productos: 'book-open',
+  simulador: 'dollar-sign', tarifa: 'soles', igv: 'percent', cliente: 'smartphone',
+  config: 'settings', access: 'shield', roles: 'shield', audit: 'shield',
+  staff: 'users', participants: 'users', messages: 'message-circle', support: 'message-circle',
+  reclamos: 'message-circle', ratings: 'user-heart', targeting: 'user-plus', coupons: 'tag',
+};
 
 export interface AdminTabItem {
   id: string;
@@ -16,41 +33,21 @@ export function AdminTabs({
   onChange: (tabId: string) => void;
 }) {
   return (
-    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+    <div className="admin-tabs" role="tablist">
       {tabs.map((tab) => {
         const active = tab.id === activeTabId;
         return (
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={active}
             onClick={() => onChange(tab.id)}
-            style={{
-              padding: '10px 14px',
-              borderRadius: '999px',
-              border: `1px solid ${active ? 'rgba(77, 20, 140, 0.28)' : 'var(--acme-border)'}`,
-              background: active ? 'var(--acme-purple-light)' : 'var(--acme-surface)',
-              color: active ? 'var(--acme-purple)' : 'var(--acme-text-muted)',
-              display: 'inline-flex',
-              gap: '8px',
-              alignItems: 'center',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'background 0.15s ease, color 0.15s ease, border-color 0.15s ease',
-            }}
+            className={`admin-tabs__tab ${active ? 'admin-tabs__tab--active' : ''}`}
           >
+            <ModuleIcon icon={TAB_ICONS[tab.id] ?? 'layout'} size={16} />
             <span>{tab.label}</span>
-            {tab.badge ? (
-              <span
-                style={{
-                  padding: '2px 8px',
-                  borderRadius: '999px',
-                  background: active ? 'rgba(77, 20, 140, 0.16)' : 'var(--acme-surface-muted)',
-                  fontSize: '12px',
-                }}
-              >
-                {tab.badge}
-              </span>
-            ) : null}
+            {tab.badge && tab.badge !== '0' ? <span className="admin-tabs__badge">{tab.badge}</span> : null}
           </button>
         );
       })}

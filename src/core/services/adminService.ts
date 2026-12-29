@@ -1247,8 +1247,10 @@ export const adminService = {
       sku: stringOrEmpty(row.sku),
       name: stringOrEmpty(row.name),
       description: stringOrEmpty(row.description),
-      base_price: String(row.base_price ?? 0),
-      packaging_cost: String(row.packaging_cost ?? 0),
+      // El formulario tiene un solo precio, con el empaque incluido. Si quedara
+      // un empaque aparte se suma aqui, para no perderlo al guardar.
+      base_price: String(roundMoney(Number(row.base_price ?? 0) + Number(row.packaging_cost ?? 0))),
+      packaging_cost: '0',
       image_url: stringOrEmpty(row.image_url),
       is_active: Boolean(row.is_active ?? true),
       sort_order: String(row.sort_order ?? 0),

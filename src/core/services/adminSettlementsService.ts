@@ -558,11 +558,11 @@ export const adminSettlementsService = {
     const now = new Date().toISOString();
 
     // 1. Verificar que el pedido exista y esté pagado y no liquidado
-    const orderResult = await supabase
-      .from('orders')
-      .select('id, payment_status, is_settled, subtotal, service_fee, delivery_fee, tip_amount, total, discount_total')
-      .eq('id', orderId)
-      .maybeSingle();
+    const columns = 'id, payment_status, is_settled, subtotal, service_fee, delivery_fee, tip_amount, total, discount_total';
+    let orderResult: any = await supabase.from('orders').select(`${columns}, driver_commission, driver_bonus`).eq('id', orderId).maybeSingle();
+    if (orderResult.error && /driver_(commission|bonus)/i.test(orderResult.error.message || '')) {
+      orderResult = await supabase.from('orders').select(columns).eq('id', orderId).maybeSingle();
+    }
 
     if (orderResult.error) return { data: null, error: orderResult.error };
     if (!orderResult.data) return { data: null, error: { message: 'Pedido no encontrado.', code: 'NOT_FOUND' } as any };
@@ -599,11 +599,13 @@ export const adminSettlementsService = {
     // En el futuro se sumará merchant_price de cada order_item
     const merchantAmount = Math.max(0, base - refundAdjustment);
 
-    // Repartidor recibe delivery_fee + 100% de la propina
-    const driverAmount = deliveryFee + tipAmount;
+    // Repartidor: su comision del envio (65%), el bono si lo tenia y la propina.
+    const commission = order.driver_commission != null ? Number(order.driver_commission) : deliveryFee * 0.65;
+    const bonus = Number(order.driver_bonus ?? 0);
+    const driverAmount = commission + bonus + tipAmount;
 
-    // ACME retiene service_fee (la diferencia del markup ya está en merchant_amount)
-    const platformAmount = serviceFee;
+    // ACME: tarifa de servicio y el resto del envio; el bono sale de aqui.
+    const platformAmount = serviceFee + deliveryFee - commission - bonus;
 
     // 4. Guardar en order_settlements
     const settlementResult = await supabase

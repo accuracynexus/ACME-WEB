@@ -1,5 +1,5 @@
-import { ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { CSSProperties, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AdminActionDialog } from '../../../../components/admin/AdminActionDialog';
 import { AdminDataTable } from '../../../../components/admin/AdminDataTable';
 import { FieldGroup, NumberField, SelectField, TextAreaField } from '../../../../components/admin/AdminFields';
@@ -7,7 +7,6 @@ import { AdminInlineRelationTable } from '../../../../components/admin/AdminInli
 import { AdminModalForm } from '../../../../components/admin/AdminModalForm';
 import { AdminPageFrame, FormStatusBar, SectionCard, StatusPill } from '../../../../components/admin/AdminScaffold';
 import { AdminTabPanel, AdminTabs } from '../../../../components/admin/AdminTabs';
-import { AdminTimeline } from '../../../../components/admin/AdminTimeline';
 import { LoadingScreen } from '../../../../components/shared/LoadingScreen';
 import { ErrorBanner } from '../../../../components/shared/ErrorBanner';
 import { TextField } from '../../../../components/ui/TextField';
@@ -18,6 +17,7 @@ import {
   getAdminOrderStatusTone,
   getMerchantNextStep,
   isOrderAwaitingPayment,
+  isStillCooking,
   MerchantStepKind,
   normalizeAdminOrderStatus,
 } from '../../../../core/admin/utils/orderWorkflow';
@@ -39,6 +39,7 @@ import {
 import { PortalContext } from '../../../auth/session/PortalContext';
 import { useOrdersLiveRefresh } from '../../orders/useOrdersLiveRefresh';
 import { NextStepIcon, OrderTrafficLight } from './OrderFlowUi';
+import { PrepTimePicker } from './PrepTimePicker';
 import { ErrandCard } from './ErrandCard';
 import { firstName } from '../../../../core/services/acmeDrinksService';
 
@@ -149,24 +150,15 @@ function NextStepCard({
   /** Semaforo del pedido (el mismo componente que usa la bandeja). */
   progress?: ReactNode;
 }) {
-  const colors = TONE_COLORS[tone];
   return (
-    <section
-      style={{
-        display: 'grid',
-        gap: '18px',
-        padding: '20px 22px',
-        borderRadius: 'var(--acme-radius-lg)',
-        background: 'var(--acme-surface)',
-        border: '1px solid var(--acme-border)',
-        borderLeft: `5px solid ${colors.accent}`,
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <div style={{ display: 'grid', gap: '4px', flex: '1 1 280px' }}>
-          <SectionLabel>Que sigue</SectionLabel>
-          <strong style={{ fontSize: '18px', color: 'var(--acme-text)' }}>{title}</strong>
-          <span style={{ color: 'var(--acme-text-muted)', fontSize: '14px', lineHeight: 1.45 }}>{body}</span>
+    <section className="od-hero" style={{ '--tone': TONE_COLORS[tone].accent } as CSSProperties}>
+      <div className="od-hero__top">
+        <span className="od-hero__icon" aria-hidden="true">
+          <Glyph name={tone === 'success' ? 'check' : tone === 'danger' ? 'alert' : tone === 'warning' ? 'bell' : 'arrow'} size={24} />
+        </span>
+        <div className="od-hero__text">
+          <strong>{title}</strong>
+          <span>{body}</span>
         </div>
         {actions ? <div className="btn-group" style={{ justifyContent: 'flex-end' }}>{actions}</div> : null}
       </div>
@@ -193,11 +185,103 @@ function ReceiptRow({ label, value, strong, muted }: { label: string; value: str
   );
 }
 
-function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+const GLYPHS = {
+  check: 'M20 6 9 17l-5-5',
+  alert: 'M12 8v5M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a2 2 0 0 0 3.4 0',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+  pin: 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  flag: 'M4 22V4s2-1 5-1 5 2 8 2 3-1 3-1v11s-1 1-3 1-5-2-8-2-5 1-5 1',
+  driver: 'M5.5 20.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18.5 20.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.5 17.5h6l3-7h-4M14 6h2.5l2 4.5M5.5 14.5 9 10h5',
+  phone: 'M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z',
+  clip: 'm21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7L9.4 17.4a2 2 0 0 1-2.8-2.8L15.1 6',
+  card: 'M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM2 10h20',
+};
+
+function Glyph({ name, size = 18 }: { name: keyof typeof GLYPHS; size?: number }) {
   return (
-    <div style={{ display: 'grid', gap: '3px' }}>
-      <SectionLabel>{label}</SectionLabel>
-      <span style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--acme-text)', overflowWrap: 'anywhere' }}>{children}</span>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={GLYPHS[name]} />
+    </svg>
+  );
+}
+
+/** Dato de la entrega, con su icono. Los que estan vacios no se muestran. */
+function DetailRow({ icon, label, children }: { icon: keyof typeof GLYPHS; label: string; children: ReactNode }) {
+  return (
+    <div className="od-row">
+      <span className="od-row__icon">
+        <Glyph name={icon} />
+      </span>
+      <div className="od-row__text">
+        <span>{label}</span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/* Los codigos de la base, en palabras. */
+const ACTOR_LABELS: Record<string, string> = {
+  customer: 'Cliente',
+  system: 'Sistema',
+  merchant: 'Local',
+  merchant_staff: 'Local',
+  driver: 'Repartidor',
+  admin: 'ACME',
+  super_admin: 'ACME',
+  platform: 'ACME',
+};
+
+const ASSIGNMENT_STATUS: Record<string, { label: string; tone: Tone }> = {
+  pending: { label: 'Oferta enviada', tone: 'warning' },
+  offered: { label: 'Oferta enviada', tone: 'warning' },
+  assigned: { label: 'Oferta enviada', tone: 'warning' },
+  accepted: { label: 'Aceptado', tone: 'info' },
+  picked_up: { label: 'Recogido', tone: 'info' },
+  completed: { label: 'Completado', tone: 'success' },
+  cancelled: { label: 'Cancelado', tone: 'danger' },
+  rejected: { label: 'Rechazado', tone: 'danger' },
+  expired: { label: 'Vencido', tone: 'neutral' },
+};
+
+const INCIDENT_TYPES: Record<string, string> = {
+  customer_issue: 'Problema del cliente',
+  delivery_issue: 'Problema de entrega',
+  product_issue: 'Problema de producto',
+  payment_issue: 'Problema de pago',
+};
+
+const INCIDENT_STATUS: Record<string, { label: string; tone: Tone }> = {
+  open: { label: 'Abierta', tone: 'warning' },
+  in_review: { label: 'En revision', tone: 'info' },
+  resolved: { label: 'Resuelta', tone: 'success' },
+};
+
+const EVIDENCE_TYPES: Record<string, string> = {
+  delivery_proof: 'Prueba de entrega',
+  incident_photo: 'Foto de incidencia',
+  chat_capture: 'Captura',
+};
+
+/** Quita los identificadores internos que el backend deja en las notas. */
+function cleanNote(note: string) {
+  return note.replace(/\s*desde cotizacion [0-9a-f-]{36}/i, '');
+}
+
+function formatTime(value: string) {
+  const parsed = new Date(value);
+  return value && !Number.isNaN(parsed.getTime()) ? new Intl.DateTimeFormat('es-PE', { timeStyle: 'short' }).format(parsed) : '—';
+}
+
+function EmptyState({ icon, title, body }: { icon: keyof typeof GLYPHS; title: string; body: string }) {
+  return (
+    <div className="od-empty">
+      <span className="od-row__icon">
+        <Glyph name={icon} />
+      </span>
+      <strong>{title}</strong>
+      <span>{body}</span>
     </div>
   );
 }
@@ -243,6 +327,7 @@ export function OrderDetailAdminPage() {
   const portal = useContext(PortalContext);
   const branchId = normalizeId(portal.currentBranch?.id);
 
+  const [askPrepTime, setAskPrepTime] = useState(false);
   const [activeTab, setActiveTab] = useState<DetailTab>('summary');
   const [order, setOrder] = useState<OrderAdminDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -300,10 +385,11 @@ export function OrderDetailAdminPage() {
   // La ficha se actualiza sola cuando el pedido cambia (pago, repartidor, entrega).
   useOrdersLiveRefresh(() => loadOrder({ silent: true }), Boolean(branchId && orderId), `admin-order-${orderId}`);
 
-  // El paso que le toca al local: aceptar, preparar, empaquetar o marcar listo.
+  // El paso que le toca al local: aceptar, preparar o marcar listo.
+  const cooking = order ? isStillCooking(order.status, order.prep_minutes, order.ready_at, order.is_errand) : false;
   const pasoLocal = useMemo(
-    () => (order ? getMerchantNextStep(order.status, order.payment_status, order.packed_at, order.packing_supported, order.is_errand) : null),
-    [order]
+    () => (order ? getMerchantNextStep(order.status, order.payment_status, cooking, order.is_errand) : null),
+    [order, cooking]
   );
   const awaitingPayment = order ? isOrderAwaitingPayment(order.status, order.payment_status) : false;
   const isPlatformAdmin = portal.permissions.canAccessPlatform;
@@ -382,12 +468,13 @@ export function OrderDetailAdminPage() {
     }
   };
 
-  const avanzarPaso = async (kind: MerchantStepKind, etiqueta: string) => {
+  const avanzarPaso = async (kind: MerchantStepKind, etiqueta: string, prepMinutes?: number) => {
     if (!orderId) return;
     await runMutation(async () => {
-      const result = await adminOrdersService.advanceMerchantStep(orderId, kind);
+      const result = await adminOrdersService.advanceMerchantStep(orderId, kind, prepMinutes);
       if (result.error) throw result.error;
-      setSuccessMessage(`Pedido marcado como "${etiqueta.toLowerCase()}"`);
+      setAskPrepTime(false);
+      setSuccessMessage(prepMinutes ? `Listo en unos ${prepMinutes} min` : `Pedido marcado como "${etiqueta.toLowerCase()}"`);
     });
   };
 
@@ -491,7 +578,7 @@ export function OrderDetailAdminPage() {
 
   const normalizedStatus = normalizeAdminOrderStatus(order.status);
   const isErrand = order.is_errand;
-  const statusLabel = getAdminOrderStatusLabel(order.status, order.payment_status, order.packed_at, isErrand, order.heading_to_pickup_at);
+  const statusLabel = getAdminOrderStatusLabel(order.status, order.payment_status, cooking, isErrand, order.heading_to_pickup_at);
   const statusTone = getAdminOrderStatusTone(order.status, order.payment_status);
   const paymentMeta = getPaymentStatusMeta(order.payment_status);
   const latestCancellation = order.cancellations[0];
@@ -508,6 +595,15 @@ export function OrderDetailAdminPage() {
   // El recordatorio de empaque sirve mientras el local todavia tiene el pedido.
   const showPackingReminder =
     !isPlatformAdmin && !isErrand && ['placed', 'pending', 'confirmed', 'preparing', 'ready_for_pickup', 'assigned', 'driver_accepted'].includes(normalizedStatus);
+
+  const recipientName = isPlatformAdmin
+    ? order.delivery_detail?.recipient_name || order.customer_label
+    : firstName(order.delivery_detail?.recipient_name || order.customer_label);
+  const deliveryLat = order.delivery_detail?.lat;
+  const deliveryLng = order.delivery_detail?.lng;
+
+  // Al empezar a cocinar se pregunta el tiempo; los recojos no tienen cocina.
+  const asksPrepTime = !isErrand && (pasoLocal?.kind === 'accept' || pasoLocal?.kind === 'preparing');
 
   // Una sola frase que dice que hacer con el pedido ahora mismo.
   const nextStep: { tone: Tone; title: string; body: string } = (() => {
@@ -555,17 +651,21 @@ export function OrderDetailAdminPage() {
             title: 'Empieza a prepararlo',
             body: 'Marcalo en preparacion para que el cliente sepa que ya esta en cocina.',
           };
-        case 'packed':
-          return {
-            tone: 'info',
-            title: 'Empaqueta el pedido',
-            body: 'Cuando este embolsado y sellado, marcalo como empaquetado.',
-          };
         case 'ready':
           return {
             tone: 'info',
-            title: 'Marcalo listo para recojo',
-            body: 'Al marcarlo listo se ofrece a los repartidores cercanos.',
+            title: 'Preparando el pedido',
+            body: [
+              order.prep_minutes ? `Dijiste ${order.prep_minutes} min.` : '',
+              order.current_driver_label
+                ? `${order.current_driver_label} ya va al local.`
+                : order.prep_minutes
+                  ? 'Ya estamos buscando repartidor.'
+                  : '',
+              'Cuando termines, marcalo listo.',
+            ]
+              .filter(Boolean)
+              .join(' '),
           };
       }
     }
@@ -622,7 +722,7 @@ export function OrderDetailAdminPage() {
         tone={nextStep.tone}
         title={nextStep.title}
         body={nextStep.body}
-        progress={<OrderTrafficLight status={order.status} paymentStatus={order.payment_status} packedAt={order.packed_at} size="lg" isErrand={isErrand} headingToPickupAt={order.heading_to_pickup_at} />}
+        progress={<OrderTrafficLight status={order.status} paymentStatus={order.payment_status} cooking={cooking} size="lg" isErrand={isErrand} headingToPickupAt={order.heading_to_pickup_at} />}
         actions={
           pasoLocal || canAssignDriver || canCancel ? (
             <>
@@ -644,7 +744,7 @@ export function OrderDetailAdminPage() {
                 <button
                   type="button"
                   disabled={mutating}
-                  onClick={() => avanzarPaso(pasoLocal.kind, pasoLocal.label)}
+                  onClick={() => (asksPrepTime ? setAskPrepTime(true) : avanzarPaso(pasoLocal.kind, pasoLocal.label))}
                   className="btn btn--primary btn--sm"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                 >
@@ -656,6 +756,10 @@ export function OrderDetailAdminPage() {
           ) : null
         }
       />
+
+      {askPrepTime && pasoLocal && asksPrepTime ? (
+        <PrepTimePicker busy={mutating} onCancel={() => setAskPrepTime(false)} onPick={(minutes) => avanzarPaso(pasoLocal.kind, pasoLocal.label, minutes)} />
+      ) : null}
 
       <AdminTabs
         tabs={[
@@ -673,171 +777,162 @@ export function OrderDetailAdminPage() {
 
       {activeTab === 'summary' ? (
         <AdminTabPanel>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '20px', alignItems: 'start' }}>
-            {isErrand ? (
-              <ErrandCard
-                detail={order.delivery_detail}
-                recipientName={isPlatformAdmin ? order.delivery_detail?.recipient_name || order.customer_label : firstName(order.delivery_detail?.recipient_name || order.customer_label)}
-                driverLabel={order.current_driver_label}
-                note={showCustomerNote ? order.special_instructions : ''}
-                onEdit={openDeliveryModal}
-              />
-            ) : (
-            <SectionCard
-              title="Que se prepara"
-              description={`${visibleItems.reduce((sum, item) => sum + item.quantity, 0)} productos`}
-            >
-              {showPackingReminder ? <PackingReminder hasInstructions={Boolean(order.special_instructions)} /> : null}
-              {showCustomerNote ? (
-                <div
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: '12px',
-                    background: 'var(--acme-orange-light)',
-                    color: 'var(--acme-text)',
-                    fontSize: '14px',
-                  }}
-                >
-                  <strong>Nota del cliente:</strong> {order.special_instructions}
-                </div>
-              ) : null}
-              {visibleItems.length === 0 ? (
-                <EmptyValue>Este pedido no tiene productos.</EmptyValue>
+          <div className="od-grid">
+            <div className="od-column">
+              {isErrand ? (
+                <ErrandCard
+                  detail={order.delivery_detail}
+                  recipientName={recipientName}
+                  driverLabel={order.current_driver_label}
+                  note={showCustomerNote ? order.special_instructions : ''}
+                  onEdit={openDeliveryModal}
+                />
               ) : (
-                <div style={{ display: 'grid' }}>
-                  {visibleItems.map((item, index) => (
-                    <div
-                      key={item.id}
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'auto 1fr auto',
-                        gap: '12px',
-                        alignItems: 'start',
-                        padding: '12px 0',
-                        borderTop: index === 0 ? 'none' : '1px solid var(--acme-border)',
-                      }}
-                    >
-                      <span
-                        style={{
-                          minWidth: '34px',
-                          padding: '4px 8px',
-                          borderRadius: '8px',
-                          background: 'var(--acme-purple-light)',
-                          color: 'var(--acme-purple)',
-                          fontWeight: 800,
-                          textAlign: 'center',
-                          fontVariantNumeric: 'tabular-nums',
-                        }}
-                      >
-                        {item.quantity}×
-                      </span>
-                      <div style={{ display: 'grid', gap: '3px' }}>
-                        <strong style={{ fontSize: '15px' }}>
-                          {item.product_name_snapshot}
-                          {/* Solo el admin ve las bebidas ACME; las pone ACME, no el local. */}
-                          {item.is_acme_drink ? (
-                            <span style={{ marginLeft: '8px', verticalAlign: 'middle' }}>
-                              <StatusPill label="Bebida ACME" tone="info" />
-                            </span>
-                          ) : null}
-                        </strong>
-                        {item.modifiers.map((modifier) => (
-                          <span key={modifier.id} style={{ fontSize: '13px', color: 'var(--acme-text-muted)' }}>
-                            + {modifier.option_name_snapshot}
-                            {modifier.quantity > 1 ? ` x${modifier.quantity}` : ''}
-                          </span>
-                        ))}
-                        {item.notes ? (
-                          <span style={{ fontSize: '13px', color: 'var(--acme-orange)', fontWeight: 600 }}>Nota: {item.notes}</span>
-                        ) : null}
-                      </div>
-                      <span style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatMoney(item.line_total, order.currency)}</span>
+                <SectionCard title="Que se prepara" description={`${visibleItems.reduce((sum, item) => sum + item.quantity, 0)} productos`}>
+                  {showPackingReminder ? <PackingReminder hasInstructions={Boolean(order.special_instructions)} /> : null}
+                  {showCustomerNote ? (
+                    <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--acme-orange-light)', color: 'var(--acme-text)', fontSize: '14px' }}>
+                      <strong>Nota del cliente:</strong> {order.special_instructions}
                     </div>
-                  ))}
-                </div>
+                  ) : null}
+                  {visibleItems.length === 0 ? (
+                    <EmptyValue>Este pedido no tiene productos.</EmptyValue>
+                  ) : (
+                    <div>
+                      {visibleItems.map((item) => (
+                        <div key={item.id} className="od-item">
+                          <span className="od-item__qty">{item.quantity}×</span>
+                          <div className="od-item__info">
+                            <strong>
+                              {item.product_name_snapshot}
+                              {/* Solo el admin ve las bebidas ACME; las pone ACME, no el local. */}
+                              {item.is_acme_drink ? (
+                                <span style={{ marginLeft: '8px', verticalAlign: 'middle' }}>
+                                  <StatusPill label="Bebida ACME" tone="info" />
+                                </span>
+                              ) : null}
+                            </strong>
+                            {item.modifiers.map((modifier) => (
+                              <span key={modifier.id}>
+                                + {modifier.option_name_snapshot}
+                                {modifier.quantity > 1 ? ` x${modifier.quantity}` : ''}
+                              </span>
+                            ))}
+                            {item.notes ? <span className="od-item__note">Nota: {item.notes}</span> : null}
+                          </div>
+                          <span className="od-item__price">{formatMoney(item.line_total, order.currency)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {/* La tienda ve solo el monto de sus productos: delivery, servicio,
+                      propina y el total que paga el cliente son de ACME. */}
+                  {!isPlatformAdmin ? (
+                    <div className="od-total">
+                      <ReceiptRow label="Total de tus productos" value={formatMoney(order.merchant_products, order.currency)} strong />
+                      <div className="od-pay">
+                        <span className="od-pay__method">
+                          <Glyph name="card" />
+                          Pago del cliente
+                        </span>
+                        <StatusPill label={paymentMeta.label} tone={paymentMeta.tone} />
+                      </div>
+                    </div>
+                  ) : null}
+                </SectionCard>
               )}
-            </SectionCard>
-            )}
+            </div>
 
-            <div style={{ display: 'grid', gap: '20px' }}>
+            <div className="od-column">
               {isErrand ? null : (
-              <SectionCard
-                title={order.fulfillment_type === 'pickup' ? 'Cliente' : 'Cliente y entrega'}
-                actions={
-                  <button type="button" onClick={openDeliveryModal} className="btn btn--ghost btn--sm">
-                    Editar
-                  </button>
-                }
-              >
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
-                  <InfoRow label="Recibe">
-                    {isPlatformAdmin ? order.delivery_detail?.recipient_name || order.customer_label : firstName(order.delivery_detail?.recipient_name || order.customer_label)}
-                  </InfoRow>
-                  <InfoRow label="Telefono">
+                <SectionCard
+                  title={order.fulfillment_type === 'pickup' ? 'Cliente' : 'Cliente y entrega'}
+                  actions={
+                    <button type="button" onClick={openDeliveryModal} className="btn btn--ghost btn--sm">
+                      Editar
+                    </button>
+                  }
+                >
+                  <div className="od-person">
+                    <span className="od-person__avatar" aria-hidden="true">{recipientName.trim().charAt(0).toUpperCase() || 'C'}</span>
+                    <div className="od-person__name">
+                      <strong>{recipientName}</strong>
+                      <span>{order.delivery_detail?.recipient_phone || 'Sin telefono'}</span>
+                    </div>
                     {order.delivery_detail?.recipient_phone ? (
-                      <a href={`tel:${order.delivery_detail.recipient_phone}`} style={{ color: 'var(--acme-purple)' }}>
-                        {order.delivery_detail.recipient_phone}
+                      <a href={`tel:${order.delivery_detail.recipient_phone}`} className="btn btn--secondary btn--sm" style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+                        <Glyph name="phone" size={15} />
+                        Llamar
                       </a>
-                    ) : (
-                      <EmptyValue>Sin telefono</EmptyValue>
-                    )}
-                  </InfoRow>
+                    ) : null}
+                  </div>
                   {order.fulfillment_type !== 'pickup' ? (
                     <>
-                      <InfoRow label="Direccion">
-                        {order.delivery_detail?.address_snapshot || <EmptyValue>Sin direccion</EmptyValue>}
-                      </InfoRow>
-                      <InfoRow label="Referencia">
-                        {order.delivery_detail?.reference_snapshot || <EmptyValue>Sin referencia</EmptyValue>}
-                      </InfoRow>
-                      <InfoRow label="Repartidor">
-                        {order.current_driver_label || <EmptyValue>Sin asignar</EmptyValue>}
-                      </InfoRow>
-                      <InfoRow label="Zona">{order.zone_name || <EmptyValue>Sin zona</EmptyValue>}</InfoRow>
+                      <DetailRow icon="pin" label="Direccion">
+                        <strong>{order.delivery_detail?.address_snapshot || 'Sin direccion'}</strong>
+                        {deliveryLat && deliveryLng ? (
+                          <a href={`https://www.google.com/maps/search/?api=1&query=${deliveryLat},${deliveryLng}`} target="_blank" rel="noopener noreferrer">
+                            Ver en el mapa
+                          </a>
+                        ) : null}
+                      </DetailRow>
+                      {order.delivery_detail?.reference_snapshot ? (
+                        <DetailRow icon="flag" label="Referencia">
+                          <strong>{order.delivery_detail.reference_snapshot}</strong>
+                        </DetailRow>
+                      ) : null}
+                      <DetailRow icon="driver" label="Repartidor">
+                        <strong>{order.current_driver_label || 'Sin asignar'}</strong>
+                        {order.zone_name ? <span>Zona {order.zone_name}</span> : null}
+                      </DetailRow>
                     </>
                   ) : null}
-                </div>
-              </SectionCard>
-
+                  {isErrand ? null : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      <Link className="btn btn--secondary btn--sm" to={`${AppRoutes.portal.admin.messages}?pedido=${order.id}&canal=customer_store`}>
+                        Chat con el cliente
+                      </Link>
+                      {order.current_driver_label ? (
+                        <Link className="btn btn--secondary btn--sm" to={`${AppRoutes.portal.admin.messages}?pedido=${order.id}&canal=driver_store`}>
+                          Chat con el repartidor
+                        </Link>
+                      ) : null}
+                    </div>
+                  )}
+                </SectionCard>
               )}
 
-              {/* La tienda ve solo el monto de sus productos: delivery, servicio,
-                  propina y el total que paga el cliente son de ACME. */}
-              {!isPlatformAdmin && !isErrand ? (
-                <SectionCard title="Tus productos">
-                  <ReceiptRow label="Total de tus productos" value={formatMoney(order.merchant_products, order.currency)} strong />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-                    <span style={{ fontSize: '14px', color: 'var(--acme-text-muted)' }}>{order.payment_method_label || 'Sin metodo de pago'}</span>
-                    <StatusPill label={paymentMeta.label} tone={paymentMeta.tone} />
+              {isPlatformAdmin || isErrand ? (
+                <SectionCard title={isPlatformAdmin ? 'Cobro' : 'Pago'}>
+                  {isPlatformAdmin ? (
+                    <div style={{ display: 'grid', gap: '8px' }}>
+                      {isErrand && !order.subtotal ? null : <ReceiptRow label="Productos" value={formatMoney(order.subtotal, order.currency)} />}
+                      {discounts > 0 ? (
+                        <ReceiptRow
+                          label={order.coupon_code ? `Descuento (${order.coupon_code})` : 'Descuento'}
+                          value={`- ${formatMoney(discounts, order.currency)}`}
+                          muted
+                        />
+                      ) : null}
+                      {order.delivery_fee > 0 ? <ReceiptRow label={isErrand ? 'Envio del recojo' : 'Delivery'} value={formatMoney(order.delivery_fee, order.currency)} muted /> : null}
+                      {order.service_fee > 0 ? <ReceiptRow label="Servicio" value={formatMoney(order.service_fee, order.currency)} muted /> : null}
+                      {order.tax_amount > 0 ? <ReceiptRow label="Impuestos" value={formatMoney(order.tax_amount, order.currency)} muted /> : null}
+                      {order.tip_amount > 0 ? <ReceiptRow label="Propina" value={formatMoney(order.tip_amount, order.currency)} muted /> : null}
+                    </div>
+                  ) : null}
+                  <div className="od-total">
+                    {isPlatformAdmin ? <ReceiptRow label="Total" value={formatMoney(order.total, order.currency)} strong /> : null}
+                    <div className="od-pay">
+                      <span className="od-pay__method">
+                        <Glyph name="card" />
+                        {isPlatformAdmin ? order.payment_method_label || 'Sin metodo de pago' : 'Pago del cliente'}
+                        {order.cash_change_for ? ` · Vuelto para ${order.cash_change_for}` : ''}
+                      </span>
+                      <StatusPill label={paymentMeta.label} tone={paymentMeta.tone} />
+                    </div>
                   </div>
                 </SectionCard>
-              ) : (
-              <SectionCard title="Cobro">
-                <div style={{ display: 'grid', gap: '8px' }}>
-                  {isErrand && !order.subtotal ? null : <ReceiptRow label="Productos" value={formatMoney(order.subtotal, order.currency)} />}
-                  {discounts > 0 ? (
-                    <ReceiptRow
-                      label={order.coupon_code ? `Descuento (${order.coupon_code})` : 'Descuento'}
-                      value={`- ${formatMoney(discounts, order.currency)}`}
-                      muted
-                    />
-                  ) : null}
-                  {order.delivery_fee > 0 ? <ReceiptRow label={isErrand ? 'Envio del recojo' : 'Delivery'} value={formatMoney(order.delivery_fee, order.currency)} muted /> : null}
-                  {order.service_fee > 0 ? <ReceiptRow label="Servicio" value={formatMoney(order.service_fee, order.currency)} muted /> : null}
-                  {order.tax_amount > 0 ? <ReceiptRow label="Impuestos" value={formatMoney(order.tax_amount, order.currency)} muted /> : null}
-                  {order.tip_amount > 0 ? <ReceiptRow label="Propina" value={formatMoney(order.tip_amount, order.currency)} muted /> : null}
-                  <div style={{ height: '1px', background: 'var(--acme-border)', margin: '4px 0' }} />
-                  <ReceiptRow label="Total" value={formatMoney(order.total, order.currency)} strong />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span style={{ fontSize: '14px', color: 'var(--acme-text-muted)' }}>
-                    {order.payment_method_label || 'Sin metodo de pago'}
-                    {order.cash_change_for ? ` · Vuelto para ${order.cash_change_for}` : ''}
-                  </span>
-                  <StatusPill label={paymentMeta.label} tone={paymentMeta.tone} />
-                </div>
-              </SectionCard>
-              )}
+              ) : null}
             </div>
           </div>
         </AdminTabPanel>
@@ -845,171 +940,195 @@ export function OrderDetailAdminPage() {
 
       {activeTab === 'operations' ? (
         <AdminTabPanel>
-          <AdminInlineRelationTable
-            title="Asignaciones de reparto"
-            description="Repartidores a los que se ofrecio este pedido y en que quedo cada intento."
-            actions={
-              canAssignDriver ? (
-                <button type="button" onClick={() => openAssignmentModal()} className="btn btn--secondary btn--sm">
-                  Asignar reparto
-                </button>
-              ) : null
-            }
-          >
-            <AdminDataTable
-              rows={order.assignments}
-              getRowId={(assignment) => assignment.id}
-              emptyMessage="No hay asignaciones de reparto registradas."
-              columns={[
-                {
-                  id: 'driver',
-                  header: 'Repartidor',
-                  render: (assignment) => (
-                    <div style={{ display: 'grid', gap: '6px' }}>
-                      <strong>{assignment.driver_label || 'Sin repartidor'}</strong>
-                      <span style={{ color: 'var(--acme-text-muted)' }}>
-                        {assignment.driver_status || 'sin estado'} {assignment.is_online ? '/ online' : ''}
-                      </span>
-                    </div>
-                  ),
-                },
-                {
-                  id: 'status',
-                  header: 'Estado',
-                  render: (assignment) => assignment.status || 'sin estado',
-                },
-                {
-                  id: 'timestamps',
-                  header: 'Tiempos',
-                  render: (assignment) => (
-                    <div style={{ display: 'grid', gap: '4px' }}>
-                      <span>Asignado: {assignment.assigned_at ? formatDateTime(assignment.assigned_at) : 'n/a'}</span>
-                      <span>Recojo: {assignment.picked_up_at ? formatDateTime(assignment.picked_up_at) : 'n/a'}</span>
-                      <span>Completado: {assignment.completed_at ? formatDateTime(assignment.completed_at) : 'n/a'}</span>
-                    </div>
-                  ),
-                },
-                {
-                  id: 'reason',
-                  header: 'Motivo',
-                  render: (assignment) => assignment.reason || 'Sin motivo',
-                },
-              ]}
-            />
-          </AdminInlineRelationTable>
+          <div className="od-grid">
+            <SectionCard title="Historial del pedido">
+              {order.history.length === 0 ? (
+                <EmptyState icon="flag" title="Sin movimientos" body="Aqui veras cada cambio de estado del pedido." />
+              ) : (
+                <ol className="od-timeline">
+                  {order.history.map((item) => {
+                    const actor = ACTOR_LABELS[item.actor_type] || item.actor_type;
+                    // La tienda ve quien fue por su rol, no por su nombre.
+                    const name = isPlatformAdmin && item.actor_user_label !== item.actor_type ? item.actor_user_label : '';
+                    return (
+                      <li key={item.id} style={{ '--tone': TONE_COLORS[getAdminOrderStatusTone(item.to_status)].accent } as CSSProperties}>
+                        <div className="od-timeline__head">
+                          <strong>{getAdminOrderStatusLabel(item.to_status, undefined, false, isErrand)}</strong>
+                          <time title={formatDateTime(item.created_at)}>{formatTime(item.created_at)}</time>
+                        </div>
+                        <span>
+                          {actor}
+                          {name ? ` · ${name}` : ''}
+                          {item.note ? ` — ${cleanNote(item.note)}` : ''}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </SectionCard>
 
-          <AdminInlineRelationTable title="Historial de estado" description="Cada cambio de estado, quien lo hizo y cuando.">
-            <AdminTimeline
-              items={order.history.map((item) => ({
-                id: item.id,
-                title: `${getAdminOrderStatusLabel(item.from_status || 'placed', undefined, null, isErrand)} -> ${getAdminOrderStatusLabel(item.to_status, undefined, null, isErrand)}`,
-                subtitle: `${item.actor_user_label} / ${formatDateTime(item.created_at)}`,
-                body: item.note || undefined,
-                tone: getAdminOrderStatusTone(item.to_status),
-              }))}
-            />
-          </AdminInlineRelationTable>
+            <div className="od-column">
+              <SectionCard
+                title="Reparto"
+                description="A quien se ofrecio el pedido."
+                actions={
+                  canAssignDriver ? (
+                    <button type="button" onClick={() => openAssignmentModal()} className="btn btn--secondary btn--sm">
+                      Asignar reparto
+                    </button>
+                  ) : null
+                }
+              >
+                {order.assignments.length === 0 ? (
+                  <EmptyState icon="driver" title="Todavia sin repartidor" body="Cuando se ofrezca el pedido, aparecera aqui." />
+                ) : (
+                  <div style={{ display: 'grid', gap: '10px' }}>
+                    {order.assignments.map((assignment) => {
+                      const meta = ASSIGNMENT_STATUS[assignment.status] ?? { label: assignment.status || 'Sin estado', tone: 'neutral' as Tone };
+                      const driver = assignment.driver_id === order.current_driver_id ? order.current_driver_label : assignment.driver_label;
+                      return (
+                        <article key={assignment.id} className="od-card">
+                          <div className="od-card__head">
+                            <span className="od-row__icon">
+                              <Glyph name="driver" />
+                            </span>
+                            <strong>{driver || 'Sin repartidor'}</strong>
+                            <StatusPill label={meta.label} tone={meta.tone} />
+                          </div>
+                          <dl className="od-times">
+                            <div>
+                              <dt>Asignado</dt>
+                              <dd>{formatTime(assignment.assigned_at)}</dd>
+                            </div>
+                            <div>
+                              <dt>Recojo</dt>
+                              <dd>{formatTime(assignment.picked_up_at)}</dd>
+                            </div>
+                            <div>
+                              <dt>Entregado</dt>
+                              <dd>{formatTime(assignment.completed_at)}</dd>
+                            </div>
+                          </dl>
+                          {assignment.reason ? <p className="od-card__note">{assignment.reason}</p> : null}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </SectionCard>
 
-          <AdminInlineRelationTable title="Cancelaciones" description="Quien cancelo el pedido y por que.">
-            <AdminDataTable
-              rows={order.cancellations}
-              getRowId={(cancellation) => cancellation.id}
-              emptyMessage="No hay cancelaciones registradas."
-              columns={[
-                { id: 'actor', header: 'Actor', render: (cancellation) => cancellation.cancelled_by_label || cancellation.actor_type },
-                { id: 'reason', header: 'Motivo', render: (cancellation) => cancellation.reason_text || cancellation.reason_code || 'Sin motivo' },
-                { id: 'refund', header: 'Monto', render: (cancellation) => formatMoney(cancellation.refund_amount, order.currency) },
-                { id: 'date', header: 'Fecha', render: (cancellation) => formatDateTime(cancellation.created_at) },
-              ]}
-            />
-          </AdminInlineRelationTable>
+              {order.cancellations.length > 0 ? (
+                <SectionCard title="Cancelacion">
+                  {order.cancellations.map((cancellation) => (
+                    <article key={cancellation.id} className="od-card">
+                      <div className="od-card__head">
+                        <span className="od-row__icon">
+                          <Glyph name="alert" />
+                        </span>
+                        <strong>{cancellation.reason_text || cancellation.reason_code || 'Sin motivo'}</strong>
+                      </div>
+                      <p className="od-card__meta">
+                        {ACTOR_LABELS[cancellation.actor_type] || cancellation.actor_type} · {formatDateTime(cancellation.created_at)}
+                        {isPlatformAdmin && cancellation.refund_amount > 0 ? ` · Devolucion ${formatMoney(cancellation.refund_amount, order.currency)}` : ''}
+                      </p>
+                    </article>
+                  ))}
+                </SectionCard>
+              ) : null}
+            </div>
+          </div>
         </AdminTabPanel>
       ) : null}
 
       {activeTab === 'support' ? (
         <AdminTabPanel>
-          <AdminInlineRelationTable
-            title="Incidencias"
-            description="Reclamos o problemas reportados con este pedido."
-            actions={
-              <button type="button" onClick={() => openIncidentModal()} className="btn btn--secondary btn--sm">
-                Registrar incidencia
-              </button>
-            }
-          >
-            <AdminDataTable
-              rows={order.incidents}
-              getRowId={(incident) => incident.id}
-              emptyMessage="No hay incidencias registradas."
-              columns={[
-                {
-                  id: 'type',
-                  header: 'Tipo',
-                  render: (incident) => (
-                    <div style={{ display: 'grid', gap: '6px' }}>
-                      <strong>{incident.incident_type}</strong>
-                      <span style={{ color: 'var(--acme-text-muted)' }}>{incident.driver_label || 'Sin repartidor asociado'}</span>
-                    </div>
-                  ),
-                },
-                { id: 'description', header: 'Descripcion', render: (incident) => incident.description || 'Sin detalle' },
-                { id: 'status', header: 'Estado', render: (incident) => incident.status || 'open' },
-                { id: 'date', header: 'Fecha', render: (incident) => formatDateTime(incident.created_at) },
-                {
-                  id: 'action',
-                  header: 'Accion',
-                  align: 'right',
-                  width: '140px',
-                  render: (incident) => (
-                    <button type="button" onClick={() => openIncidentModal(incident)} className="btn btn--ghost btn--sm">
-                      Editar
-                    </button>
-                  ),
-                },
-              ]}
-            />
-          </AdminInlineRelationTable>
+          <div className="od-grid od-grid--even">
+            <SectionCard
+              title="Incidencias"
+              description="Reclamos o problemas con este pedido."
+              actions={
+                <button type="button" onClick={() => openIncidentModal()} className="btn btn--primary btn--sm">
+                  Registrar
+                </button>
+              }
+            >
+              {order.incidents.length === 0 ? (
+                <EmptyState icon="check" title="Todo en orden" body="No hay incidencias en este pedido." />
+              ) : (
+                <div style={{ display: 'grid', gap: '10px' }}>
+                  {order.incidents.map((incident) => {
+                    const meta = INCIDENT_STATUS[incident.status || 'open'] ?? { label: incident.status, tone: 'neutral' as Tone };
+                    return (
+                      <article key={incident.id} className="od-card">
+                        <div className="od-card__head">
+                          <span className="od-row__icon">
+                            <Glyph name="alert" />
+                          </span>
+                          <strong>{INCIDENT_TYPES[incident.incident_type] || incident.incident_type}</strong>
+                          <StatusPill label={meta.label} tone={meta.tone} />
+                        </div>
+                        {incident.description ? <p className="od-card__note">{incident.description}</p> : null}
+                        <div className="od-card__foot">
+                          <span className="od-card__meta">
+                            {formatDateTime(incident.created_at)}
+                            {incident.driver_label ? ` · ${incident.driver_label}` : ''}
+                          </span>
+                          <button type="button" onClick={() => openIncidentModal(incident)} className="btn btn--ghost btn--sm">
+                            Editar
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </SectionCard>
 
-          <AdminInlineRelationTable
-            title="Evidencias"
-            description="Fotos o archivos que respaldan la entrega o un reclamo."
-            actions={
-              <button
-                type="button"
-                onClick={() => {
-                  setEvidenceForm(adminOrdersService.createEmptyEvidenceForm());
-                  setEvidenceOpen(true);
-                }}
-                className="btn btn--secondary btn--sm"
-              >
-                Registrar evidencia
-              </button>
-            }
-          >
-            <AdminDataTable
-              rows={order.evidences}
-              getRowId={(evidence) => evidence.id}
-              emptyMessage="No hay evidencias registradas."
-              columns={[
-                { id: 'type', header: 'Tipo', render: (evidence) => evidence.evidence_type || 'Sin tipo' },
-                { id: 'driver', header: 'Repartidor', render: (evidence) => evidence.driver_label || 'Sin repartidor' },
-                {
-                  id: 'file',
-                  header: 'Archivo',
-                  render: (evidence) =>
-                    evidence.file_url ? (
-                      <a href={evidence.file_url} target="_blank" rel="noreferrer" style={{ color: 'var(--acme-purple)', fontWeight: 600 }}>
-                        Abrir archivo
-                      </a>
-                    ) : (
-                      'Sin archivo'
-                    ),
-                },
-                { id: 'note', header: 'Nota', render: (evidence) => evidence.note || 'Sin nota' },
-                { id: 'date', header: 'Fecha', render: (evidence) => formatDateTime(evidence.created_at) },
-              ]}
-            />
-          </AdminInlineRelationTable>
+            <SectionCard
+              title="Evidencias"
+              description="Fotos o archivos de la entrega o un reclamo."
+              actions={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEvidenceForm(adminOrdersService.createEmptyEvidenceForm());
+                    setEvidenceOpen(true);
+                  }}
+                  className="btn btn--secondary btn--sm"
+                >
+                  Adjuntar
+                </button>
+              }
+            >
+              {order.evidences.length === 0 ? (
+                <EmptyState icon="clip" title="Sin archivos" body="Adjunta una foto o captura si necesitas respaldo." />
+              ) : (
+                <div style={{ display: 'grid', gap: '10px' }}>
+                  {order.evidences.map((evidence) => (
+                    <article key={evidence.id} className="od-card">
+                      <div className="od-card__head">
+                        <span className="od-row__icon">
+                          <Glyph name="clip" />
+                        </span>
+                        <strong>{EVIDENCE_TYPES[evidence.evidence_type] || evidence.evidence_type || 'Archivo'}</strong>
+                        {evidence.file_url ? (
+                          <a href={evidence.file_url} target="_blank" rel="noreferrer" className="btn btn--ghost btn--sm">
+                            Abrir
+                          </a>
+                        ) : null}
+                      </div>
+                      {evidence.note ? <p className="od-card__note">{evidence.note}</p> : null}
+                      <span className="od-card__meta">
+                        {formatDateTime(evidence.created_at)}
+                        {evidence.driver_label ? ` · ${evidence.driver_label}` : ''}
+                      </span>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+          </div>
         </AdminTabPanel>
       ) : null}
 
