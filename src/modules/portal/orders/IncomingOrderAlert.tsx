@@ -6,11 +6,13 @@ import { AppRoutes } from '../../../core/constants/routes';
 import { PortalContext } from '../../auth/session/PortalContext';
 import { incomingOrdersService, type IncomingOrder } from '../../../core/services/incomingOrdersService';
 import { useIncomingOrders } from './useIncomingOrders';
-import { desbloquearSonido, sonarCampana, sonidoBloqueado } from './alertSound';
+import { desbloquearSonido, sonarAlarma, sonidoBloqueado } from './alertSound';
 import './IncomingOrderAlert.css';
 
 /** Cada cuánto vuelve a sonar mientras el pedido siga sin atender. */
-const REPETIR_SONIDO_MS = 12000;
+const REPETIR_SONIDO_MS = 5000;
+/** Ya reducido a la ventanita alguien lo está viendo: insiste, pero más espaciado. */
+const REPETIR_REDUCIDO_MS = 12000;
 /** Cada cuánto alterna el título de la pestaña cuando el portal está de fondo. */
 const PARPADEO_MS = 1400;
 
@@ -73,10 +75,10 @@ export function IncomingOrderAlert() {
   // ── Sonido, mientras haya algo sin atender ──────────────────────────────
   useEffect(() => {
     if (!hay) return;
-    sonarCampana();
-    const t = window.setInterval(sonarCampana, REPETIR_SONIDO_MS);
+    if (!reducido) sonarAlarma();
+    const t = window.setInterval(sonarAlarma, reducido ? REPETIR_REDUCIDO_MS : REPETIR_SONIDO_MS);
     return () => window.clearInterval(t);
-  }, [hay, mudo]);
+  }, [hay, mudo, reducido]);
 
   // ── Título de la pestaña, para cuando el portal quedó de fondo ──────────
   useEffect(() => {
@@ -118,7 +120,7 @@ export function IncomingOrderAlert() {
   const activarSonido = async () => {
     await desbloquearSonido();
     setMudo(sonidoBloqueado());
-    sonarCampana();
+    sonarAlarma();
   };
 
   const verPedido = (o: IncomingOrder) => {

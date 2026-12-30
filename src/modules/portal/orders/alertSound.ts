@@ -1,5 +1,5 @@
 /**
- * Campana del aviso de pedido nuevo.
+ * Alarma del aviso de pedido nuevo.
  *
  * Se sintetiza con Web Audio en vez de cargar un archivo: no hay que servir un
  * mp3 ni esperar a que descargue, y suena igual en el primer pedido del día que
@@ -38,37 +38,42 @@ export async function desbloquearSonido(): Promise<void> {
   }
 }
 
+/** Lo que dura una alarma completa, en segundos. */
+const ALARMA_S = 2.4;
+/** Por debajo de 1 para no distorsionar; es casi todo lo que da el parlante. */
+const VOLUMEN_ALARMA = 0.9;
+
 /**
- * Dos notas ascendentes, cortas y claras. Se busca que corte el ruido de una
- * cocina sin resultar estridente a la décima vez.
+ * Alarma de dos tonos alternados, como la de un despertador. Usa onda cuadrada y
+ * tonos agudos (1,5 y 2,1 kHz) porque es donde mejor oye el oído y donde rinden
+ * los parlantes chicos de laptop y celular: la campana suave anterior no se
+ * escuchaba en el local.
  */
-export function sonarCampana(): void {
+export function programarAlarma(c: BaseAudioContext, inicio: number): void {
+  const paso = 0.15;
+  const osc = c.createOscillator();
+  const vol = c.createGain();
+  osc.type = 'square';
+  vol.gain.setValueAtTime(0, inicio);
+
+  for (let i = 0; i * paso < ALARMA_S - 0.001; i += 1) {
+    const t = inicio + i * paso;
+    osc.frequency.setValueAtTime(i % 2 === 0 ? 1500 : 2100, t);
+    // Cuatro toques y una pausa: insistente, sin ser un pitido continuo.
+    const suena = i % 5 !== 4;
+    vol.gain.setTargetAtTime(suena ? VOLUMEN_ALARMA : 0, t, 0.004);
+  }
+  vol.gain.setTargetAtTime(0, inicio + ALARMA_S, 0.004);
+
+  osc.connect(vol).connect(c.destination);
+  osc.start(inicio);
+  osc.stop(inicio + ALARMA_S + 0.05);
+}
+
+export function sonarAlarma(): void {
   const c = obtenerContexto();
   if (!c || c.state !== 'running') return;
-
-  const ahora = c.currentTime;
-  const notas = [
-    { hz: 880, en: 0 },
-    { hz: 1320, en: 0.16 },
-  ];
-
-  for (const nota of notas) {
-    const osc = c.createOscillator();
-    const vol = c.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.value = nota.hz;
-
-    const inicio = ahora + nota.en;
-    const fin = inicio + 0.28;
-    vol.gain.setValueAtTime(0.0001, inicio);
-    vol.gain.exponentialRampToValueAtTime(0.22, inicio + 0.02);
-    vol.gain.exponentialRampToValueAtTime(0.0001, fin);
-
-    osc.connect(vol).connect(c.destination);
-    osc.start(inicio);
-    osc.stop(fin + 0.02);
-  }
+  programarAlarma(c, c.currentTime);
 }
 
 /** Mensaje nuevo: tres toques cortos, para no confundirlo con un pedido. */
