@@ -328,6 +328,8 @@ export function OrderDetailAdminPage() {
   const branchId = normalizeId(portal.currentBranch?.id);
 
   const [askPrepTime, setAskPrepTime] = useState(false);
+  // Aparte de `error`, que el refresco en vivo borra a los pocos segundos.
+  const [stepError, setStepError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<DetailTab>('summary');
   const [order, setOrder] = useState<OrderAdminDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -470,9 +472,13 @@ export function OrderDetailAdminPage() {
 
   const avanzarPaso = async (kind: MerchantStepKind, etiqueta: string, prepMinutes?: number) => {
     if (!orderId) return;
+    setStepError(null);
     await runMutation(async () => {
       const result = await adminOrdersService.advanceMerchantStep(orderId, kind, prepMinutes);
-      if (result.error) throw result.error;
+      if (result.error) {
+        setStepError(result.error.message || 'No se pudo completar la accion');
+        throw result.error;
+      }
       setAskPrepTime(false);
       setSuccessMessage(prepMinutes ? `Listo en unos ${prepMinutes} min` : `Pedido marcado como "${etiqueta.toLowerCase()}"`);
     });
@@ -604,6 +610,10 @@ export function OrderDetailAdminPage() {
 
   // Al empezar a cocinar se pregunta el tiempo; los recojos no tienen cocina.
   const asksPrepTime = !isErrand && (pasoLocal?.kind === 'accept' || pasoLocal?.kind === 'preparing');
+  // Aceptar es elegir los minutos: van siempre a la vista. Con un boton "Aceptar
+  // pedido" al lado, el local lo pulsaba una y otra vez y no pasaba nada.
+  const acceptsWithTime = asksPrepTime && pasoLocal?.kind === 'accept';
+  const showPrepTime = asksPrepTime && (acceptsWithTime || askPrepTime);
 
   // Una sola frase que dice que hacer con el pedido ahora mismo.
   const nextStep: { tone: Tone; title: string; body: string } = (() => {
@@ -643,7 +653,7 @@ export function OrderDetailAdminPage() {
           return {
             tone: 'warning',
             title: 'Acepta el pedido',
-            body: 'El cliente ya pago y esta esperando. Al aceptarlo lo vera como recibido.',
+            body: 'El cliente ya pago y esta esperando. Para aceptarlo, elige abajo en cuantos minutos estara listo.',
           };
         case 'preparing':
           return {
@@ -740,7 +750,7 @@ export function OrderDetailAdminPage() {
                   {order.current_driver_label ? 'Cambiar repartidor' : 'Asignar repartidor'}
                 </button>
               ) : null}
-              {pasoLocal ? (
+              {pasoLocal && !showPrepTime ? (
                 <button
                   type="button"
                   disabled={mutating}
@@ -757,8 +767,15 @@ export function OrderDetailAdminPage() {
         }
       />
 
-      {askPrepTime && pasoLocal && asksPrepTime ? (
-        <PrepTimePicker busy={mutating} onCancel={() => setAskPrepTime(false)} onPick={(minutes) => avanzarPaso(pasoLocal.kind, pasoLocal.label, minutes)} />
+      {showPrepTime && pasoLocal ? (
+        <PrepTimePicker
+          busy={mutating}
+          title={acceptsWithTime ? 'Acepta el pedido: ¿en cuántos minutos estará listo?' : undefined}
+          hint={acceptsWithTime ? 'Al tocar los minutos, el pedido queda aceptado.' : undefined}
+          error={stepError}
+          onCancel={acceptsWithTime ? undefined : () => setAskPrepTime(false)}
+          onPick={(minutes) => avanzarPaso(pasoLocal.kind, pasoLocal.label, minutes)}
+        />
       ) : null}
 
       <AdminTabs

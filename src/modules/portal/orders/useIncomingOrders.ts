@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../integrations/supabase/client';
-import { incomingOrdersService, type IncomingOrder } from '../../../core/services/incomingOrdersService';
+import { incomingOrdersService, PEDIDOS_CAMBIARON, type IncomingOrder } from '../../../core/services/incomingOrdersService';
 
 /** Cada cuánto se vuelve a preguntar por pedidos nuevos. */
 const INTERVALO_MS = 8000;
@@ -61,6 +61,7 @@ export function useIncomingOrders(params: {
       if (document.visibilityState === 'visible') refresh();
     };
     document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener(PEDIDOS_CAMBIARON, refresh);
 
     const canal = supabase
       .channel('portal-incoming-orders')
@@ -70,6 +71,7 @@ export function useIncomingOrders(params: {
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener(PEDIDOS_CAMBIARON, refresh);
       supabase.removeChannel(canal);
     };
   }, [refresh, enabled]);

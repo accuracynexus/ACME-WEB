@@ -36,8 +36,9 @@ function soles(n: number): string {
  * segundos y no tiene botón de cerrar. La única forma de quitarlo es aceptar el
  * pedido, que es justo lo que se quiere que pase.
  *
- * "Ver pedido" no lo descarta: lo reduce a una barra fija arriba para poder
- * trabajar, y el aviso sigue ahí hasta que alguien acepte. Como todo se deriva
+ * "Ver pedido" no lo descarta: lo reduce a una ventanita fija donde se acumulan
+ * todos los pedidos sin aceptar, y desde ahí mismo se acepta cada uno. Sigue
+ * ahí hasta que alguien los acepte. Como todo se deriva
  * del estado del pedido y no de un evento, recargar o cambiar de computadora no
  * lo hace desaparecer.
  */
@@ -94,6 +95,15 @@ export function IncomingOrderAlert() {
     };
   }, [hay, orders.length, hayRecojo]);
 
+  // Sin pendientes se olvida la reducción: el próximo pedido vuelve a salir entero.
+  useEffect(() => {
+    if (!hay) {
+      setReducido(false);
+      setPidiendoTiempo(null);
+      setError(null);
+    }
+  }, [hay]);
+
   // Al cambiar de página el aviso vuelve a mostrarse entero: si alguien lo
   // redujo para mirar el pedido y luego se fue a otro lado, no puede quedar
   // escondido para siempre.
@@ -125,11 +135,13 @@ export function IncomingOrderAlert() {
       : await incomingOrdersService.accept(o.id);
     setAceptando(null);
     if (err) {
-      setError('No se pudo aceptar el pedido. Revisa tu conexión e inténtalo de nuevo.');
+      setError(`No se pudo aceptar el pedido #${o.order_code ?? ''}. ${err.message || 'Revisa tu conexión e inténtalo de nuevo.'}`);
       return;
     }
+    setPidiendoTiempo(null);
     marcarVisto();
-    setReducido(false);
+    // Desde la ventanita se sigue donde estaba, para aceptar el siguiente.
+    if (reducido) return;
     // Al aceptar se abre la ficha: ahi estan las instrucciones del cliente y
     // el recordatorio de empaque, que de otro modo nadie mira.
     navigate(AppRoutes.portal.admin.orderDetail.replace(':orderId', o.id));
@@ -141,20 +153,56 @@ export function IncomingOrderAlert() {
 
   const pagado = pedido.payment_status === 'paid';
 
-  // ── Barra reducida: sigue visible mientras el pedido no se atienda ──────
+  // ── Ventanita: acumula lo que falta aceptar mientras se trabaja ─────────
   if (reducido) {
     return (
-      <div className="pedido-barra" role="status">
-        <span className="pedido-barra__punto" aria-hidden="true" />
-        <span className="pedido-barra__texto">
-          <strong>{orders.length === 1 ? '1 pedido sin atender' : `${orders.length} pedidos sin atender`}</strong>
-          {' · '}#{pedido.order_code} {esperaLegible(pedido.created_at)}
-          {pedido.gateway_label && ` · ${pedido.gateway_label}`}
-        </span>
-        <button type="button" className="pedido-barra__btn" onClick={() => setReducido(false)}>
-          Ver aviso
-        </button>
-      </div>
+      // En Mensajes va arriba: abajo taparia el boton de enviar.
+      <section className={`pedido-mini${location.pathname.includes('/messages') ? ' pedido-mini--arriba' : ''}`} aria-label="Pedidos por aceptar">
+        <header className="pedido-mini__cabecera">
+          <span className="pedido-mini__punto" aria-hidden="true" />
+          <strong>{orders.length === 1 ? '1 pedido por aceptar' : `${orders.length} pedidos por aceptar`}</strong>
+        </header>
+        {error && <p className="pedido-mini__error" role="alert">{error}</p>}
+        <ul className="pedido-mini__lista">
+          {orders.map((o) => {
+            const cobrado = o.payment_status === 'paid';
+            const ocupado = aceptando === o.id;
+            return (
+              <li key={o.id} className="pedido-mini__item">
+                <div className="pedido-mini__fila">
+                  <div className="pedido-mini__datos">
+                    <strong>#{o.order_code ?? '—'}</strong> <span>{esperaLegible(o.created_at)}</span>
+                    <p>{o.errand ? `Recojo: ${o.errand.item}` : o.items_preview || `${o.items_count} productos`}</p>
+                  </div>
+                  <button type="button" className="pedido-mini__ver" onClick={() => verPedido(o)}>
+                    Ver
+                  </button>
+                  {!cobrado ? (
+                    <span className="pedido-mini__pago">Pago pendiente</span>
+                  ) : pidiendoTiempo !== o.id ? (
+                    <button
+                      type="button"
+                      className="pedido-mini__aceptar"
+                      disabled={aceptando !== null}
+                      onClick={() => (o.errand ? aceptar(o) : setPidiendoTiempo(o.id))}
+                    >
+                      {ocupado ? 'Aceptando…' : 'Aceptar'}
+                    </button>
+                  ) : null}
+                </div>
+                {cobrado && !o.errand && pidiendoTiempo === o.id ? (
+                  <PrepTimePicker
+                    busy={aceptando !== null}
+                    hint="Al tocar los minutos, el pedido queda aceptado."
+                    onCancel={() => setPidiendoTiempo(null)}
+                    onPick={(minutos) => aceptar(o, minutos)}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     );
   }
 
@@ -242,7 +290,7 @@ export function IncomingOrderAlert() {
         )}
 
         {pidiendoTiempo === pedido.id ? (
-          <PrepTimePicker busy={aceptando === pedido.id} onCancel={() => setPidiendoTiempo(null)} onPick={(minutos) => aceptar(pedido, minutos)} />
+          <PrepTimePicker busy={aceptando === pedido.id} title="Acepta el pedido: ¿en cuántos minutos estará listo?" hint="Al tocar los minutos, el pedido queda aceptado." onCancel={() => setPidiendoTiempo(null)} onPick={(minutos) => aceptar(pedido, minutos)} />
         ) : null}
 
         <div className="pedido-aviso__acciones" style={pidiendoTiempo === pedido.id ? { display: 'none' } : undefined}>

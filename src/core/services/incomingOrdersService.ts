@@ -16,6 +16,9 @@ import { fetchPaymentInfo, type PaymentInfo } from './orderPaymentGatewayService
 /** Un pedido entra aquí desde que se crea hasta que el local lo confirma. */
 const ESTADO_SIN_ATENDER = 'placed';
 
+/** Se emite al mover un pedido desde esta pestaña: ficha, bandeja y aviso se ponen al día sin esperar al sondeo. */
+export const PEDIDOS_CAMBIARON = 'acme:pedidos-cambiaron';
+
 export interface IncomingOrder {
   id: string;
   order_code: number | null;
@@ -139,11 +142,14 @@ export const incomingOrdersService = {
 
   /** El local acepta el pedido y empieza a prepararlo. */
   accept: async (orderId: string) => {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('orders')
       .update({ status: 'confirmed', accepted_at: new Date().toISOString() })
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .eq('status', ESTADO_SIN_ATENDER)
+      .select('id');
     if (error) return { error };
+    if (!data?.length) return { error: new Error('El pedido ya cambio o tu usuario no puede modificarlo.') };
 
     // El historial es informativo: si falla no se deshace la aceptación, que es
     // lo que de verdad le importa al local.
@@ -154,6 +160,7 @@ export const incomingOrdersService = {
       actor_type: 'merchant',
       note: 'Aceptado desde el aviso de pedido nuevo',
     });
+    window.dispatchEvent(new Event(PEDIDOS_CAMBIARON));
 
     return { error: null };
   },

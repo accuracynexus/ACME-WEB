@@ -182,4 +182,7 @@
 .prep-time__options { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .prep-time__options button { padding: 10px 16px; border-radius: 12px; border: 1px solid rgba(77, 20, 140, 0.25); background: #f6f1ff; color: var(--acme-purple, #4d148c); font-weight: 800; cursor: pointer; }
 .prep-time__options button:hover:not(:disabled) { background: var(--acme-purple, #4d148c); color: #fff; }
+.prep-time__options button:disabled { opacity: 0.55; cursor: default; }
+.prep-time__hint { font-size: 13px; color: var(--acme-text-muted, #64748b); text-align: center; }
+.prep-time__error { font-size: 13px; font-weight: 700; color: var(--acme-red, #dc2626); text-align: center; }
 .prep-time__cancel { border: 0; background: none; color: var(--acme-text-muted, #64748b); font-weight: 600; cursor: pointer; }

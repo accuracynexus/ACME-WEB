@@ -1,3 +1,4 @@
+import { PEDIDOS_CAMBIARON } from './incomingOrdersService';
 import { supabase } from '../../integrations/supabase/client';
 import { gatewayKeyFromBreakdown, paymentGatewayLabel, paymentMethodUsed, paymentReference } from '../payments/paymentGateway';
 import { isErrandBranch, writtenAddress } from '../admin/utils/errand';
@@ -1031,6 +1032,7 @@ export const adminOrdersService = {
     if (kind === 'ready') {
       const result = await supabase.rpc('merchant_mark_order_ready', { p_order_id: orderId, p_note: null });
       if (result.error) return { data: null, error: toBusinessActionError(result.error) };
+      window.dispatchEvent(new Event(PEDIDOS_CAMBIARON));
       return { data: { id: orderId }, error: null };
     }
 
@@ -1048,6 +1050,12 @@ export const adminOrdersService = {
     }
     if (result.error) return { data: null, error: toBusinessActionError(result.error) };
 
+    // Si los permisos de la base no dejan tocar el pedido, no hay error: solo
+    // vuelven cero filas. Decir "aceptado" ahi dejaria al cliente esperando.
+    if (!result.data?.length) {
+      return { data: null, error: new Error('No se guardo el cambio: tu usuario no puede modificar este pedido. Avisa a ACME.') };
+    }
+
     // El historial es informativo: si falla no se deshace el paso, que es lo
     // que de verdad le importa al local.
     await supabase.from('order_status_history').insert({
@@ -1057,6 +1065,7 @@ export const adminOrdersService = {
       actor_type: 'merchant_staff',
       note: prepMinutes ? `Listo en unos ${prepMinutes} min` : kind === 'accept' ? 'Pedido aceptado por el local' : 'El local empezo a preparar',
     });
+    window.dispatchEvent(new Event(PEDIDOS_CAMBIARON));
 
     return { data: { id: orderId }, error: null };
   },
