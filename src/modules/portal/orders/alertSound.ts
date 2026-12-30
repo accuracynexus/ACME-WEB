@@ -70,9 +70,13 @@ export function programarAlarma(c: BaseAudioContext, inicio: number): void {
   osc.stop(inicio + ALARMA_S + 0.05);
 }
 
+let alarmaHasta = 0;
+
+/** Si ya hay una sonando no se encima otra: dos juntas a este volumen distorsionan. */
 export function sonarAlarma(): void {
   const c = obtenerContexto();
-  if (!c || c.state !== 'running') return;
+  if (!c || c.state !== 'running' || c.currentTime < alarmaHasta) return;
+  alarmaHasta = c.currentTime + ALARMA_S;
   programarAlarma(c, c.currentTime);
 }
 
