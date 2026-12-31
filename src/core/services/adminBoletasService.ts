@@ -12,6 +12,9 @@ export interface BoletasConfig {
   activas: boolean;
   ambiente: 'beta' | 'produccion';
   serie: string;
+  /** Los clientes pueden pedir factura con su RUC al comprar. */
+  facturas_activas?: boolean;
+  serie_factura?: string;
   desde: string | null;
   /** entrega: al entregar el pedido (fin del flujo); pago: al confirmarse el pago. */
   momento?: 'entrega' | 'pago';
@@ -143,6 +146,15 @@ export const adminBoletasService = {
   },
   emitir(orderId: string): Promise<Partial<Boleta> & { status: BoletaEstado }> {
     return call(`/${orderId}/emitir`, { method: 'POST', body: JSON.stringify({}) });
+  },
+  /** Factura para un pedido sin comprobante. 'programada': saldra al entregarse. */
+  pedirFactura(datos: {
+    pedido: string;
+    ruc: string;
+    razon_social: string;
+    direccion?: string;
+  }): Promise<Omit<Partial<Boleta>, 'status'> & { order_id: string; status: BoletaEstado | 'programada' }> {
+    return call('/factura', { method: 'POST', body: JSON.stringify(datos) });
   },
   emitirPendientes(): Promise<{ revisados: number; emitidas: number; con_error: number; omitidos: number; apagado?: boolean }> {
     return call('/emitir-pendientes', { method: 'POST', body: JSON.stringify({}) });
