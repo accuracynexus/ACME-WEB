@@ -13,6 +13,7 @@ import { supabase } from '../../../integrations/supabase/client';
 import type { IzipayPaymentData } from '../../../core/payments/izipay';
 import { IzipayForm } from '../pay/IzipayForm';
 import { GuestCheckoutCard } from './GuestCheckoutCard';
+import { FACTURA_VACIA, FacturaCard, facturaCompleta, type DatosFacturaForm } from './FacturaCard';
 import { useGoogleRouteMap } from './useGoogleRouteMap';
 import { friendlyCheckoutError, useCartAvailability } from './useCartAvailability';
 import { hayClaveDeMapas } from '../../../core/utils/googleMaps';
@@ -1087,12 +1088,22 @@ export function CartPage() {
   const [submitting, setSubmitting] = useState(false);
   // Interruptor del admin: con los pagos pausados no se puede pagar ni crear pedidos.
   const [pagosPausados, setPagosPausados] = useState<string | null>(null);
+  // Factura con RUC: solo si el admin las prendio.
+  const [facturasDisponibles, setFacturasDisponibles] = useState(false);
+  const [quiereFactura, setQuiereFactura] = useState(false);
+  const [datosFactura, setDatosFactura] = useState<DatosFacturaForm>(FACTURA_VACIA);
+  const llevaFactura = facturasDisponibles && quiereFactura;
+  const faltanDatosFactura = llevaFactura && !facturaCompleta(datosFactura);
   useEffect(() => {
     let activo = true;
     const revisar = () => {
       courierPaymentService
         .getCheckoutStatus()
-        .then((estado) => { if (activo) setPagosPausados(estado.pausado ? estado.mensaje : null); })
+        .then((estado) => {
+          if (!activo) return;
+          setPagosPausados(estado.pausado ? estado.mensaje : null);
+          setFacturasDisponibles(estado.facturas);
+        })
         .catch(() => { /* si no responde, el servidor igual bloquea al crear el pedido */ });
     };
     revisar();
@@ -2062,6 +2073,13 @@ export function CartPage() {
           lat: destinationPoint?.lat ?? undefined,
           lng: destinationPoint?.lng ?? undefined,
         },
+        factura: llevaFactura
+          ? {
+              ruc: datosFactura.ruc,
+              razon_social: datosFactura.razonSocial.trim(),
+              direccion: datosFactura.direccion.trim() || undefined,
+            }
+          : undefined,
       });
 
       const orderId = orderResult.order_id;
@@ -2585,6 +2603,17 @@ export function CartPage() {
                 </section>
               )}
 
+              {/* El RUC viaja al crear el pedido: si ya habia uno sin pagar, se crea otro. */}
+              {publicStore.sessionUser && isAccountValidated && facturasDisponibles && (
+                <FacturaCard
+                  activa={quiereFactura}
+                  datos={datosFactura}
+                  disabled={submitting}
+                  onActiva={(v) => { setQuiereFactura(v); if (pendingOrderId) invalidateQuote(); }}
+                  onDatos={(d) => { setDatosFactura(d); if (pendingOrderId) invalidateQuote(); }}
+                />
+              )}
+
               {/* Resumen de precio */}
               <section className="account-card" style={{ padding: '24px' }}>
                 <h2 className="cart-card-title">
@@ -2812,13 +2841,19 @@ export function CartPage() {
                       </div>
                     )}
 
+                    {faltanDatosFactura && (
+                      <div className="cart-missing">
+                        <strong className="cart-missing__title">Completa el RUC y la razón social de tu factura.</strong>
+                      </div>
+                    )}
+
                     {/* Con las compras pausadas el boton Pagar no se muestra. */}
                     {!pagosPausados && (
                     <button
                       id="btn-checkout"
                       type="button"
                       className={`cart-pay-btn${payMethod === 'yape_directo' ? ' cart-pay-btn--yape' : ''}`}
-                      disabled={!canCheckout || submitting}
+                      disabled={!canCheckout || submitting || faltanDatosFactura}
                       onClick={() => handleCheckout(payMethod)}
                     >
                       {submitting

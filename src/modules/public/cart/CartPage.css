@@ -1018,3 +1018,13 @@
 .cart-paused strong {
   font-size: 0.95rem;
 }
+
+/* Factura con RUC */
+.factura-card { padding: 20px; }
+.factura-card__check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.factura-card__check input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--acme-purple); }
+.factura-card__check span { display: grid; gap: 2px; font-size: 14px; }
+.factura-card__check small { font-size: 12.5px; color: var(--acme-text-muted); }
+.factura-card__fields { display: grid; gap: 12px; margin-top: 16px; }
+.factura-card__error { color: #b91c1c; font-size: 12.5px; }
+.factura-card__note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--acme-text-muted); }

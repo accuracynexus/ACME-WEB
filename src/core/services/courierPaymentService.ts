@@ -200,6 +200,8 @@ export interface CourierCreateOrderRequest {
   recipient_name?: string;
   recipient_phone?: string;
   address?: CourierOrderDeliveryAddress;
+  /** Con RUC el pedido lleva factura; sin esto, boleta. */
+  factura?: { ruc: string; razon_social: string; direccion?: string };
 }
 
 export interface CourierCreateOrderResponse {
@@ -375,13 +377,14 @@ export const courierPaymentService = {
    * El frontend nunca envía precios; el backend usa los datos de la cotización.
    */
   /** Si el admin pauso el boton Pagar (system_settings.compras_web_pausadas; la app no se pausa). */
-  async getCheckoutStatus(): Promise<{ pausado: boolean; mensaje: string }> {
+  async getCheckoutStatus(): Promise<{ pausado: boolean; mensaje: string; facturas: boolean }> {
     const response = await fetch(endpoint('/api/courier/checkout-status'));
     if (!response.ok) throw new Error(`checkout-status ${response.status}`);
-    const data = (await response.json()) as { pausado?: unknown; web_pausado?: unknown; mensaje?: unknown };
+    const data = (await response.json()) as { pausado?: unknown; web_pausado?: unknown; mensaje?: unknown; facturas?: unknown };
     return {
       pausado: Boolean(data.pausado) || Boolean(data.web_pausado),
       mensaje: String(data.mensaje || 'Pagos pausados temporalmente.'),
+      facturas: Boolean(data.facturas),
     };
   },
 
