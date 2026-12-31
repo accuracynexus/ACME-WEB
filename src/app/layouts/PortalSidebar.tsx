@@ -8,6 +8,7 @@ import { getEnabledAdminModules } from '../../core/admin/registry/moduleRegistry
 import { canAccessAdminModule, getScopeLabel } from '../../core/auth/portalAccess';
 import { useLogout } from '../../core/auth/useLogout';
 import { AppRoutes } from '../../core/constants/routes';
+import { useChatUnread } from '../../modules/portal/admin/messages/chatUnread';
 import { usePromoOffer } from '../../modules/portal/promo-offer/promoOffer';
 import '../../modules/portal/promo-offer/PromoOfferModal.css';
 
@@ -22,6 +23,7 @@ export function PortalSidebar({ onItemClick, isMinimized, onToggleMinimize }: Po
   const location = useLocation();
   const logout = useLogout();
   const promoOffer = usePromoOffer();
+  const unreadMessages = useChatUnread();
 
   const enabledModules = getEnabledAdminModules({
     scopeType: portal.currentScopeType,
@@ -100,6 +102,11 @@ export function PortalSidebar({ onItemClick, isMinimized, onToggleMinimize }: Po
                   <ModuleIcon icon={module.icon} />
                 </span>
                 <span className="portal-nav-item__label">{module.label}</span>
+                {module.route === AppRoutes.portal.admin.messages && unreadMessages > 0 ? (
+                  <span className="portal-nav-item__badge" aria-label={`${unreadMessages} mensajes sin leer`}>
+                    {unreadMessages > 99 ? '99+' : unreadMessages}
+                  </span>
+                ) : null}
               </Link>
             ))}
           </div>

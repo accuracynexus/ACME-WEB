@@ -13,6 +13,8 @@ export interface ChatThread {
   title: string;
   last_message: string;
   last_at: string;
+  /** Quien escribio el ultimo mensaje; vacio si aun no hay ninguno. */
+  last_sender_id: string;
   unread: number;
   customer_id: string;
   driver_id: string;
@@ -109,6 +111,7 @@ export const orderChatService = {
           title: row.channel === 'customer_store' ? customer : row.channel === 'driver_store' ? driver : `${customer} y ${driver}`,
           last_message: last ? text(last.body) || 'Archivo adjunto' : '',
           last_at: text(last?.created_at || row.created_at),
+          last_sender_id: text(last?.sender_user_id),
           unread: row.channel === 'customer_driver' ? 0 : own.filter((message) => message.sender_user_id !== scope.userId && !read.has(message.id)).length,
           customer_id: text(row.order?.customer_id),
           driver_id: text(row.order?.current_driver_id),
@@ -135,13 +138,15 @@ export const orderChatService = {
     }));
   },
 
-  markRead: async (messageIds: string[], userId: string) => {
-    if (messageIds.length === 0) return;
+  /** Devuelve cuantos se marcaron por primera vez. */
+  markRead: async (messageIds: string[], userId: string): Promise<number> => {
+    if (messageIds.length === 0) return 0;
     const { data } = await supabase.from('message_reads').select('message_id').eq('user_id', userId).in('message_id', messageIds);
     const done = new Set(((data ?? []) as any[]).map((row) => row.message_id));
     const now = new Date().toISOString();
     const pending = messageIds.filter((id) => !done.has(id)).map((message_id) => ({ message_id, user_id: userId, read_at: now }));
     if (pending.length) await supabase.from('message_reads').insert(pending);
+    return pending.length;
   },
 
   send: async (conversationId: string, userId: string, body: string) => {
