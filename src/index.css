@@ -3414,8 +3414,49 @@ p { margin: 0; }
 .metric-tile--link:hover { border-color: rgba(77, 20, 140, 0.4); transform: translateY(-1px); }
 
 /* ── Bono de repartidores ── */
-.bonus-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--acme-surface, #fff); border: 1px solid var(--acme-border, #e5e7eb); }
-.bonus-card.is-on { border-color: #f97316; background: #fff7ed; color: #7c2d12; }
-.bonus-card__text { flex: 1; min-width: 220px; display: grid; }
-.bonus-card__text span { font-size: 0.85rem; opacity: 0.75; }
-.bonus-card select { border: 1px solid var(--acme-border, #e5e7eb); border-radius: 10px; padding: 7px 10px; font: inherit; background: #fff; color: #0f172a; }
+.bonus-card { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; padding: 18px 20px; border-radius: 20px; background: var(--acme-surface); border: 1px solid var(--acme-border); box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); color: var(--acme-text); }
+.bonus-card.is-on { border-color: #fdba74; background: linear-gradient(135deg, #fff7ed, #fff); }
+.bonus-card__icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; font-size: 22px; background: var(--acme-purple-light); }
+.bonus-card.is-on .bonus-card__icon { background: #ffedd5; }
+.bonus-card__text { flex: 1; min-width: 200px; display: grid; gap: 2px; }
+.bonus-card__text strong { font-size: 1rem; }
+.bonus-card__text span { font-size: 0.85rem; color: var(--acme-text-muted); }
+.bonus-card__text .bonus-card__error { color: #b91c1c; }
+.bonus-card__group { display: grid; gap: 6px; }
+.bonus-card__controls { display: flex; flex-wrap: wrap; gap: 14px 24px; }
+.bonus-card__group > label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--acme-text-muted); }
+.bonus-card__row { display: flex; align-items: center; gap: 8px; }
+.bonus-card__field, .bonus-card select, .bonus-card__btn { box-sizing: border-box; height: 42px; border-radius: 12px; font: inherit; font-size: 0.9rem; }
+.bonus-card__field, .bonus-card select { border: 1px solid var(--acme-border-strong); background-color: #fff; color: var(--acme-text); transition: border-color 0.15s, box-shadow 0.15s; }
+.bonus-card__field { display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+.bonus-card__field input { width: 46px; border: 0; outline: 0; padding: 0; background: transparent; font: inherit; font-size: 1.05rem; font-weight: 800; color: inherit; text-align: right; appearance: textfield; }
+.bonus-card__field input::-webkit-inner-spin-button, .bonus-card__field input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.bonus-card__field span { color: var(--acme-text-muted); white-space: nowrap; }
+.bonus-card__field:focus-within, .bonus-card select:focus-visible { outline: 0; border-color: var(--acme-purple-mid); box-shadow: 0 0 0 3px var(--acme-purple-light); }
+.bonus-card select { appearance: none; min-width: 210px; padding: 0 38px 0 14px; font-weight: 600; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236d28d9' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+.bonus-card select:hover { border-color: var(--acme-purple-mid); }
+.bonus-card__btn { padding: 0 18px; font-weight: 700; white-space: nowrap; border: 1px solid transparent; background: var(--acme-purple-light); color: var(--acme-purple); cursor: pointer; }
+.bonus-card__btn.is-primary { background: linear-gradient(135deg, var(--acme-purple), var(--acme-purple-mid)); color: #fff; }
+.bonus-card__btn.is-stop { background: #fff; border-color: #fdba74; color: #c2410c; }
+.bonus-card__btn:hover:not(:disabled) { filter: brightness(1.06); }
+.bonus-card__btn:disabled { background: var(--acme-surface-muted); color: var(--acme-text-faint); cursor: default; }
+/* Lista desplegable con estilo propio donde el navegador lo permite; en el resto queda la nativa. */
+@supports (appearance: base-select) {
+  .bonus-card select, .bonus-card select::picker(select) { appearance: base-select; }
+  .bonus-card select { display: flex; align-items: center; min-height: 0; }
+  .bonus-card select::picker-icon { display: none; }
+  .bonus-card select::picker(select) { margin-top: 6px; padding: 6px; min-width: anchor-size(width); border: 1px solid var(--acme-border); border-radius: 14px; background: #fff; box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14); }
+  .bonus-card option { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 9px; font-weight: 500; color: var(--acme-text); cursor: pointer; }
+  .bonus-card option::checkmark { order: 1; color: var(--acme-purple-mid); }
+  .bonus-card option:hover, .bonus-card option:focus-visible { outline: 0; background: var(--acme-surface-muted); }
+  .bonus-card option:checked { background: var(--acme-purple-light); color: var(--acme-purple); font-weight: 700; }
+}
+@media (max-width: 700px) {
+  .bonus-card__controls, .bonus-card__group { width: 100%; }
+  .bonus-card__field, .bonus-card select { flex: 1; min-width: 0; }
+}
+
+/* Bolita de mensajes sin leer en la barra lateral. */
+.portal-nav-item { position: relative; }
+.portal-nav-item__badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: #ef4444; color: #fff; font-size: 0.7rem; font-weight: 800; line-height: 20px; text-align: center; flex-shrink: 0; }
+.portal-shell--minimized .portal-nav-item__badge { position: absolute; top: 0; right: 4px; margin: 0; min-width: 17px; height: 17px; padding: 0 4px; font-size: 0.62rem; line-height: 17px; }

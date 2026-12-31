@@ -6,7 +6,7 @@ import { AppRoutes } from '../../../../core/constants/routes';
 import { belongsToChannel, orderChatService, type ChatChannel, type ChatMessage, type ChatThread } from '../../../../core/services/orderChatService';
 import { supabase } from '../../../../integrations/supabase/client';
 import { PortalContext } from '../../../auth/session/PortalContext';
-import { CHAT_CHANGED } from './ChatNotifier';
+import { CHAT_CHANGED, CHAT_READ } from './ChatNotifier';
 import './ChatPage.css';
 
 const CHANNEL_LABEL: Record<ChatChannel, string> = {
@@ -69,8 +69,11 @@ export function MessagesAdminPage() {
     try {
       const list = await orderChatService.listMessages(conversationId);
       setMessages(list);
-      await orderChatService.markRead(list.filter((item) => item.sender_user_id !== userId).map((item) => item.id), userId);
+      // Con la pestana oculta nadie lo esta leyendo: sigue contando como nuevo.
+      if (document.hidden) return;
+      const read = await orderChatService.markRead(list.filter((item) => item.sender_user_id !== userId).map((item) => item.id), userId);
       setThreads((current) => current.map((item) => (item.id === conversationId ? { ...item, unread: 0 } : item)));
+      if (read) window.dispatchEvent(new Event(CHAT_READ));
     } catch (loadError: any) {
       setError(loadError?.message || 'No se pudo cargar la conversación');
     }
@@ -79,7 +82,12 @@ export function MessagesAdminPage() {
   useEffect(() => {
     void loadThreads();
     window.addEventListener(CHAT_CHANGED, loadThreads);
-    return () => window.removeEventListener(CHAT_CHANGED, loadThreads);
+    // La bandeja se refresca sola aunque el aviso en vivo no llegue.
+    const timer = window.setInterval(loadThreads, 10000);
+    return () => {
+      window.removeEventListener(CHAT_CHANGED, loadThreads);
+      window.clearInterval(timer);
+    };
   }, [merchantId, branchId, userId, isAdmin]);
 
   useEffect(() => {
@@ -91,9 +99,11 @@ export function MessagesAdminPage() {
       .channel(`thread-${conversationId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, () => void loadMessages())
       .subscribe();
-    const timer = window.setInterval(loadMessages, 15000);
+    const timer = window.setInterval(loadMessages, 5000);
+    window.addEventListener('focus', loadMessages);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener('focus', loadMessages);
       void supabase.removeChannel(channel);
     };
   }, [conversationId, userId]);

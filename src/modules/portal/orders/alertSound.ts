@@ -80,22 +80,31 @@ export function sonarAlarma(): void {
   programarAlarma(c, c.currentTime);
 }
 
-/** Mensaje nuevo: tres toques cortos, para no confundirlo con un pedido. */
+/**
+ * Mensaje nuevo: campanilla suave de tres notas que suben (mi, sol#, si), con
+ * cola larga. Distinta a proposito de la alarma de pedido.
+ */
 export function sonarMensaje(): void {
   const c = obtenerContexto();
   if (!c || c.state !== 'running') return;
 
-  [1568, 1175, 1568].forEach((hz, i) => {
-    const osc = c.createOscillator();
-    const vol = c.createGain();
-    const inicio = c.currentTime + i * 0.12;
-    osc.type = 'triangle';
-    osc.frequency.value = hz;
-    vol.gain.setValueAtTime(0.0001, inicio);
-    vol.gain.exponentialRampToValueAtTime(0.25, inicio + 0.015);
-    vol.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.11);
-    osc.connect(vol).connect(c.destination);
-    osc.start(inicio);
-    osc.stop(inicio + 0.13);
+  [659.25, 830.61, 987.77].forEach((hz, i) => {
+    const inicio = c.currentTime + i * 0.14;
+    // La nota y un armonico tenue que se apaga antes: da el timbre de campana.
+    [
+      { frecuencia: hz, volumen: 0.38, dura: 1.1 },
+      { frecuencia: hz * 2.01, volumen: 0.09, dura: 0.45 },
+    ].forEach(({ frecuencia, volumen, dura }) => {
+      const osc = c.createOscillator();
+      const vol = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = frecuencia;
+      vol.gain.setValueAtTime(0.0001, inicio);
+      vol.gain.exponentialRampToValueAtTime(volumen, inicio + 0.012);
+      vol.gain.exponentialRampToValueAtTime(0.0001, inicio + dura);
+      osc.connect(vol).connect(c.destination);
+      osc.start(inicio);
+      osc.stop(inicio + dura + 0.02);
+    });
   });
 }
