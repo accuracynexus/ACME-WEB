@@ -63,3 +63,8 @@ export function currentStepIndex(status: string): number {
   const idx = ORDER_STEPS.findIndex((step) => step.matches.includes(status));
   return idx === -1 ? 0 : idx;
 }
+
+/** Lo eliminado del historial no se lista, salvo que siga en curso. */
+export function isOrderListed(order: { status: string; hidden_by_customer: boolean }): boolean {
+  return !order.hidden_by_customer || isOrderActive(order.status);
+}

@@ -5,6 +5,7 @@ import { publicCustomerService, safeInternalPath, CustomerAccountSnapshot, Custo
 import { CourierGeocodeSearchResult, courierPaymentService } from '../../../core/services/courierPaymentService';
 import { usePublicStore } from '../store/PublicStoreContext';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton';
+import { isOrderListed } from '../orders/orderStatus';
 import './AccountPage.css';
 
 type AccountTab = 'profile' | 'addresses' | 'orders';
@@ -168,14 +169,15 @@ export function AccountPage() {
       setError(result.error.message);
       return;
     }
-    setSnapshot(result.data);
+    const orders = result.data?.orders.filter(isOrderListed) ?? [];
+    setSnapshot(result.data ? { ...result.data, orders } : null);
     setProfileForm({
       full_name: result.data?.profile.full_name || '',
       email: result.data?.profile.email || publicStore.sessionUser.email || '',
       phone: result.data?.profile.phone || '',
     });
-    if (!selectedOrderId && result.data?.orders[0]?.id) {
-      setSelectedOrderId(result.data.orders[0].id);
+    if (!selectedOrderId && orders[0]?.id) {
+      setSelectedOrderId(orders[0].id);
     }
   };
 

@@ -219,6 +219,18 @@ function canal(a: Aviso): string {
   return a.kind === "pedido_local" ? "business_new_order" : "order_status";
 }
 
+/** De que chat es un aviso de mensaje: un pedido puede tener dos para la misma persona. */
+async function chatDe(a: Aviso): Promise<Record<string, string>> {
+  if (a.kind !== "mensaje" && a.kind !== "mensaje_local") return {};
+  const { data: fila } = await db.from("push_outbox").select("ref").eq("id", a.id).maybeSingle();
+  if (!fila?.ref) return {};
+  const { data: m } = await db.from("messages").select("conversation_id").eq("id", fila.ref).maybeSingle();
+  if (!m) return {};
+  const { data: c } = await db.from("conversations").select("channel").eq("id", m.conversation_id).maybeSingle();
+  // FCM solo acepta textos en `data`: si falta un valor no va la clave.
+  return c?.channel ? { conversation_id: m.conversation_id, channel: c.channel } : {};
+}
+
 async function enviar(a: Aviso): Promise<void> {
   const secreto = Deno.env.get(
     a.app === "client" ? "FCM_SERVICE_ACCOUNT_CLIENT" : "FCM_SERVICE_ACCOUNT_DRIVER",
@@ -233,6 +245,7 @@ async function enviar(a: Aviso): Promise<void> {
   const { data: equipos } = await db.from("device_tokens")
     .select("token").eq("user_id", a.user_id).eq("app", a.app);
 
+  const chat = await chatDe(a);
   for (const { token } of equipos ?? []) {
     const res = await fetch(
       `https://fcm.googleapis.com/v1/projects/${cuenta.project_id}/messages:send`,
@@ -246,7 +259,7 @@ async function enviar(a: Aviso): Promise<void> {
           message: {
             token,
             notification: { title, body },
-            data: { order_id: a.order_id, kind: a.kind },
+            data: { order_id: a.order_id, kind: a.kind, ...chat },
             android: {
               priority: "HIGH",
               // Una oferta vieja ya no se puede aceptar.

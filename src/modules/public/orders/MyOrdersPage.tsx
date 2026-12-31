@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AppRoutes } from '../../../core/constants/routes';
 import { publicCustomerService, type CustomerOrderHistoryRecord } from '../../../core/services/publicCustomerService';
 import { usePublicStore } from '../store/PublicStoreContext';
-import { isOrderActive, orderStatusLabel, orderStatusTone, paymentStatusLabel } from './orderStatus';
+import { isOrderActive, isOrderListed, orderStatusLabel, orderStatusTone, paymentStatusLabel } from './orderStatus';
 import './Orders.css';
 
 function formatMoney(value: number, currency = 'PEN') {
@@ -53,7 +53,7 @@ export function MyOrdersPage() {
     if (!publicStore.sessionUser) { setLoading(false); return; }
     try {
       const result = await publicCustomerService.fetchAccountSnapshot(publicStore.sessionUser.id);
-      setOrders(result.data?.orders ?? []);
+      setOrders((result.data?.orders ?? []).filter(isOrderListed));
       setError(result.error ? 'No pudimos cargar tus pedidos.' : null);
     } catch {
       setError('No pudimos cargar tus pedidos.');

@@ -84,6 +84,8 @@ export interface CustomerOrderHistoryRecord {
   currency: string;
   placed_at: string;
   special_instructions: string;
+  /** El cliente lo elimino de su historial desde la app. */
+  hidden_by_customer: boolean;
   address_snapshot: string;
   reference_snapshot: string;
   recipient_name: string;
@@ -499,7 +501,7 @@ export const publicCustomerService = {
   },
 
   fetchAccountSnapshot: async (userId: string) => {
-    const [profileResult, customerResult, addressLinksResult, ordersResult] = await Promise.all([
+    const [profileResult, customerResult, addressLinksResult, ordersResult, hiddenResult] = await Promise.all([
       supabase.from('profiles').select('full_name, email, phone').eq('user_id', userId).maybeSingle(),
       supabase.from('customers').select('rating_avg').eq('user_id', userId).maybeSingle(),
       supabase.from('customer_addresses').select('id, address_id, label, is_default').eq('customer_id', userId).order('created_at', { ascending: true }),
@@ -508,6 +510,8 @@ export const publicCustomerService = {
         .select('id, order_code, merchant_id, branch_id, status, payment_status, fulfillment_type, total, currency, placed_at, special_instructions')
         .eq('customer_id', userId)
         .order('placed_at', { ascending: false }),
+      // RLS devuelve solo lo del cliente. Si falla, no se oculta nada.
+      supabase.from('customer_hidden_orders').select('order_id'),
     ]);
 
     if (profileResult.error) return { data: null, error: profileResult.error };
@@ -517,6 +521,7 @@ export const publicCustomerService = {
 
     const addressLinks = (addressLinksResult.data ?? []) as any[];
     const orderRows = (ordersResult.data ?? []) as any[];
+    const hiddenIds = new Set(((hiddenResult.data ?? []) as any[]).map((row) => stringOrEmpty(row.order_id)));
     const addressIds = addressLinks.map((row) => stringOrEmpty(row.address_id)).filter(Boolean);
     const orderIds = orderRows.map((row) => stringOrEmpty(row.id)).filter(Boolean);
 
@@ -606,6 +611,7 @@ export const publicCustomerService = {
         currency: stringOrEmpty(row.currency) || 'PEN',
         placed_at: stringOrEmpty(row.placed_at),
         special_instructions: stringOrEmpty(row.special_instructions),
+        hidden_by_customer: hiddenIds.has(stringOrEmpty(row.id)),
         address_snapshot: stringOrEmpty(delivery?.address_snapshot),
         reference_snapshot: stringOrEmpty(delivery?.reference_snapshot),
         recipient_name: stringOrEmpty(delivery?.recipient_name),
