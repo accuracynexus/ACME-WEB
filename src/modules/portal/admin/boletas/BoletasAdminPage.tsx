@@ -15,6 +15,7 @@ import {
   BoletasConfigResponse,
   BoletasLista,
 } from '../../../../core/services/adminBoletasService';
+import { rucValido } from '../../../../core/utils/ruc';
 import { toast } from '../../../../core/utils/toast';
 import './BoletasAdminPage.css';
 
@@ -48,6 +49,10 @@ function aLima(iso: string | null): string {
 
 function deLima(valor: string): string | null {
   return valor ? new Date(`${valor}:00-05:00`).toISOString() : null;
+}
+
+function esFactura(serie: string) {
+  return serie.startsWith('F');
 }
 
 function Dos({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
@@ -103,7 +108,7 @@ function DetalleBoleta({
 
   return (
     <SectionCard
-      title={`Boleta ${nombre}`}
+      title={`${esFactura(boleta.serie) ? 'Factura' : 'Boleta'} ${nombre}`}
       description={`Pedido ${boleta.order_id}`}
       actions={
         <button type="button" className="btn btn--ghost" onClick={onCerrar}>
@@ -120,6 +125,7 @@ function DetalleBoleta({
             <strong>
               {boleta.customer_name || '—'}
               {boleta.customer_doc_type === '1' ? ` · DNI ${boleta.customer_doc_number}` : ''}
+              {boleta.customer_doc_type === '6' ? ` · RUC ${boleta.customer_doc_number}` : ''}
             </strong>
           </div>
           <div className="boletas-dato"><span>Correo</span><strong>{boleta.customer_email || 'Sin correo'}</strong></div>
@@ -193,7 +199,7 @@ function DetalleBoleta({
             onClick={() =>
               correr('reenviar', async () => {
                 const r = await adminBoletasService.reenviar(boleta.order_id, otroCorreo);
-                toast.success('Enviada', `La boleta se mandó a ${r.enviado_a}.`);
+                toast.success('Enviada', `El comprobante se mandó a ${r.enviado_a}.`);
                 const alCliente = !otroCorreo.trim() || otroCorreo.trim().toLowerCase() === (boleta.customer_email ?? '').toLowerCase();
                 setOtroCorreo('');
                 onCambio(alCliente ? { email_sent_at: new Date().toISOString(), email_error: null } : {});
@@ -204,6 +210,73 @@ function DetalleBoleta({
           </button>
         </div>
       ) : null}
+    </SectionCard>
+  );
+}
+
+/* ——— Factura para un pedido ——————————————————————————— */
+function NuevaFactura({ onHecho }: { onHecho: () => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const [f, setF] = useState({ pedido: '', ruc: '', razon_social: '', direccion: '' });
+  const [enviando, setEnviando] = useState(false);
+  const listo = f.pedido.trim() !== '' && rucValido(f.ruc) && f.razon_social.trim().length >= 3;
+
+  if (!abierto) {
+    return (
+      <div>
+        <button type="button" className="btn btn--secondary" onClick={() => setAbierto(true)}>
+          Hacer factura a un pedido
+        </button>
+      </div>
+    );
+  }
+
+  const enviar = async () => {
+    if (!window.confirm(`Factura a ${f.razon_social.trim()} (RUC ${f.ruc}) por el pedido ${f.pedido.trim()}.\n\nSi el pedido ya se entregó, se manda a SUNAT ahora. ¿Continuar?`)) return;
+    setEnviando(true);
+    try {
+      const r = await adminBoletasService.pedirFactura({ ...f, direccion: f.direccion.trim() || undefined });
+      if (r.status === 'programada') toast.success('RUC guardado', 'La factura sale sola cuando se entregue el pedido.');
+      else if (r.status === 'emitida') toast.success('Aceptada por SUNAT', `Factura ${r.serie}-${r.numero}.`);
+      else toast.error('SUNAT no la aceptó', r.sunat_description || r.error || r.status);
+      setAbierto(false);
+      setF({ pedido: '', ruc: '', razon_social: '', direccion: '' });
+      onHecho();
+    } catch (e) {
+      toast.error('No se pudo', e instanceof Error ? e.message : String(e));
+      onHecho();
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <SectionCard
+      title="Factura para un pedido"
+      description="Solo para pedidos que todavía no tienen boleta. Cubre los cobros de ACME; los productos los factura el local."
+    >
+      <div className="boletas-grilla">
+        <FieldGroup label="Número de pedido">
+          <TextField value={f.pedido} placeholder="1158" onChange={(e) => setF({ ...f, pedido: e.target.value })} />
+        </FieldGroup>
+        <FieldGroup label="RUC" hint={f.ruc.length === 11 && !rucValido(f.ruc) ? 'Ese RUC no es válido.' : undefined}>
+          <TextField value={f.ruc} maxLength={11} inputMode="numeric" onChange={(e) => setF({ ...f, ruc: e.target.value.replace(/\D/g, '') })} />
+        </FieldGroup>
+        <FieldGroup label="Razón social">
+          <TextField value={f.razon_social} maxLength={200} onChange={(e) => setF({ ...f, razon_social: e.target.value })} />
+        </FieldGroup>
+        <FieldGroup label="Dirección fiscal (opcional)">
+          <TextField value={f.direccion} maxLength={200} onChange={(e) => setF({ ...f, direccion: e.target.value })} />
+        </FieldGroup>
+      </div>
+      <div className="btn-group">
+        <button type="button" className="btn btn--primary" disabled={!listo || enviando} onClick={() => void enviar()}>
+          {enviando ? 'Enviando…' : 'Hacer factura'}
+        </button>
+        <button type="button" className="btn btn--ghost" disabled={enviando} onClick={() => setAbierto(false)}>
+          Cancelar
+        </button>
+      </div>
     </SectionCard>
   );
 }
@@ -294,6 +367,8 @@ function ListaBoletas({ recargarConfig }: { recargarConfig: () => void }) {
         </div>
       ) : null}
 
+      <NuevaFactura onHecho={() => void cargar()} />
+
       <div className="boletas-filtros">
         {filtros.map((f) => (
           <button
@@ -314,7 +389,7 @@ function ListaBoletas({ recargarConfig }: { recargarConfig: () => void }) {
       <AdminSearchBar
         value={busqueda}
         onChange={setBusqueda}
-        placeholder="Buscar por B001-123, cliente, correo, DNI o id del pedido"
+        placeholder="Buscar por B001-123, F001-1, cliente, correo, DNI, RUC o id del pedido"
         label="Buscar boletas"
       />
 
@@ -342,7 +417,7 @@ function ListaBoletas({ recargarConfig }: { recargarConfig: () => void }) {
               <table className="yape-tabla">
                 <thead>
                   <tr>
-                    <th>Boleta</th>
+                    <th>Comprobante</th>
                     <th>Cliente</th>
                     <th style={{ textAlign: 'right' }}>Total</th>
                     <th>SUNAT</th>
@@ -358,7 +433,7 @@ function ListaBoletas({ recargarConfig }: { recargarConfig: () => void }) {
                       onKeyDown={(e) => e.key === 'Enter' && setSeleccion(b)}
                       className={seleccion?.id === b.id ? 'boletas-fila--activa' : undefined}
                     >
-                      <td><Dos main={`${b.serie}-${b.numero}`} sub={b.issue_date ?? fechaHora(b.created_at)} /></td>
+                      <td><Dos main={`${b.serie}-${b.numero}`} sub={`${esFactura(b.serie) ? 'Factura' : 'Boleta'} · ${b.issue_date ?? fechaHora(b.created_at)}`} /></td>
                       <td><Dos main={b.customer_name || '—'} sub={b.customer_email || 'Sin correo'} /></td>
                       <td style={{ textAlign: 'right' }} className="yape-num">{soles(b.total)}</td>
                       <td><StatusPill label={ESTADO[b.status].label} tone={ESTADO[b.status].tone} /></td>
@@ -418,6 +493,8 @@ function Configuracion({ datos, onGuardado }: { datos: BoletasConfigResponse; on
     if (cambios.ambiente === 'produccion') avisos.push('Pasar a producción: las boletas serán reales ante SUNAT.');
     if (cambios.activas === true && form.ambiente === 'produccion') avisos.push('Prender las boletas: cada pedido pagado y entregado generará una boleta real.');
     if (cambios.serie) avisos.push(`Cambiar la serie a ${cambios.serie}: la numeración de esa serie empieza en 1.`);
+    if (cambios.serie_factura) avisos.push(`Cambiar la serie de facturas a ${cambios.serie_factura}: su numeración empieza en 1.`);
+    if (cambios.facturas_activas === true) avisos.push('Prender las facturas: los clientes podrán pedirla con su RUC al comprar en la web.');
     if (cambios.ruc) avisos.push('Cambiar el RUC: el certificado y el usuario SOL tienen que ser de ese RUC.');
     if (avisos.length && !window.confirm(`${avisos.join('\n')}\n\n¿Guardar?`)) return;
     setGuardando(true);
@@ -482,6 +559,11 @@ function Configuracion({ datos, onGuardado }: { datos: BoletasConfigResponse; on
 
       <SectionCard title="Emisión" description="Prender o apagar, a dónde se mandan y con qué serie.">
         <CheckboxField label="Emitir boletas de los pedidos" checked={form.activas} onChange={(e) => set('activas', e.target.checked)} />
+        <CheckboxField
+          label="Ofrecer factura con RUC al comprar en la web"
+          checked={Boolean(form.facturas_activas)}
+          onChange={(e) => set('facturas_activas', e.target.checked)}
+        />
         <div className="boletas-grilla">
           <FieldGroup label="Ambiente de SUNAT" hint="Pruebas no tiene valor tributario; producción sí.">
             <SelectField
@@ -505,6 +587,9 @@ function Configuracion({ datos, onGuardado }: { datos: BoletasConfigResponse; on
           </FieldGroup>
           <FieldGroup label="Serie" hint="B y 3 letras o números. Cada serie lleva su propia numeración.">
             <TextField value={form.serie} maxLength={4} onChange={(e) => set('serie', e.target.value.toUpperCase())} />
+          </FieldGroup>
+          <FieldGroup label="Serie de facturas" hint="F y 3 letras o números.">
+            <TextField value={form.serie_factura ?? 'F001'} maxLength={4} onChange={(e) => set('serie_factura', e.target.value.toUpperCase())} />
           </FieldGroup>
           <FieldGroup label="Desde (hora de Lima)" hint="Los pedidos pagados antes de esta fecha no llevan boleta.">
             <TextField type="datetime-local" value={aLima(form.desde)} onChange={(e) => set('desde', deLima(e.target.value))} />
@@ -605,8 +690,8 @@ export function BoletasAdminPage() {
 
   return (
     <AdminPageFrame
-      title="Boletas electrónicas"
-      description="Las boletas que ACME emite por sus cobros (envío, tarifa de servicio, comisión) en cada pedido pagado y entregado, directo a SUNAT, y se mandan al cliente por correo."
+      title="Boletas y facturas electrónicas"
+      description="Las boletas y facturas que ACME emite por sus cobros (envío, tarifa de servicio, comisión) en cada pedido pagado y entregado, directo a SUNAT, y se mandan al cliente por correo."
       breadcrumbs={[{ label: 'Admin', to: AppRoutes.portal.admin.root }, { label: 'Pagos', to: AppRoutes.portal.admin.payments }, { label: 'Boletas' }]}
       contextItems={
         config
